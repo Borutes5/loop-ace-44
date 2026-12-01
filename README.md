@@ -18,13 +18,12 @@ Open [http://127.0.0.1:8742](http://127.0.0.1:8742). ES modules need a local ser
 | --- | --- | --- | --- |
 | Move | Arrow keys or WASD | Left stick or D-pad | Drag anywhere. The fighter sits about 55px above your thumb and follows 1:1 |
 | Fire | Z, J, or Space (hold for rapid twin shot) | A | Auto-fire is on for touch, so steering is enough |
-| Charge blast | Keep fire held until the gauge fills, then release | Hold A, then release | Fills on its own in about two seconds. Tap CHARGE when it says READY |
-| Loop | X, K, or Shift | B | LOOP |
+| Loop | X, K, or Shift when the gauge is full | B when the gauge is full | Center LOOP button when it says READY |
 | Auto-fire | — | — | On by default. AUTO-FIRE toggles it |
 | Pause | P or Esc | Start or Select | — |
 | Mute | M, or the SOUND button | — | SOUND |
 
-The Loop gauge starts full. A loop spins the fighter for a little over a second of invulnerability, wipes enemy bullets, and damages everything on screen. It refills slowly, and faster when you destroy enemies or collect medals.
+The Loop gauge starts full. A loop spins the fighter for a little over a second of invulnerability, wipes enemy bullets, and damages everything on screen. It only triggers at 100%. After that it refills in about six seconds, a little faster when you destroy enemies or collect medals, and it does not refill during the roll itself.
 
 Clearing a whole Red Bonus Squadron drops a **W** pickup. Up to two wingmen fly with you. They shoot when you shoot, and each one absorbs a hit meant for the cockpit.
 

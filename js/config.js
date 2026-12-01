@@ -1,6 +1,6 @@
 export const W = 540;
 export const H = 960;
-export const VERSION = "v0.2";
+export const VERSION = "v0.3";
 export const BOSS_SX = 1.15;
 export const BOSS_SY = 2.35;
 

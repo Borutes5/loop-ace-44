@@ -694,12 +694,10 @@ function drawClouds(ctx, state) {
 
 function drawBars(ctx, state) {
   const x = 16;
-  const y = H - 118;
-  label(ctx, "LOOP", x, y, 11, "#d7f6ff");
-  bar(ctx, x + 48, y + 1, 150, 10, state.loop, state.loop >= 0.995 ? "#8dffc6" : "#3ec2ff");
-  label(ctx, "CHARGE", x, y + 18, 11, "#fff1c4");
-  const ready = state.charge >= 0.92;
-  bar(ctx, x + 64, y + 19, 134, 10, state.charge, ready ? "#fff6d0" : "#7ef0ff");
+  const y = H - 108;
+  const ready = state.loop >= 0.999;
+  label(ctx, "LOOP", x, y, 11, ready ? "#fff1c4" : "#d7f6ff");
+  bar(ctx, x + 48, y + 1, 120, 12, state.loop, ready ? "#fff6d0" : "#3ec2ff");
 }
 
 function bar(ctx, x, y, w, h, t, color) {
@@ -734,7 +732,7 @@ function drawHUD(ctx, state) {
   label(ctx, high, 42, 32, 16, "#f4fbff");
   label(ctx, "LIVES", 200, 36, 11, "#9fd0e2");
   drawLives(ctx, state.lives, 258, 48);
-  label(ctx, VERSION, 236, H - 100, 11, "#7f9eac");
+  label(ctx, VERSION, 16, H - 128, 11, "#7f9eac");
   drawBars(ctx, state);
 
   if (state.boss && state.boss.state !== "dead") {
@@ -802,10 +800,10 @@ function drawTitle(ctx, state) {
   }
   const lines = [
     "ARROWS / WASD MOVE",
-    "Z J SPACE FIRE + HOLD CHARGE",
-    "X K SHIFT LOOP",
+    "Z J SPACE RAPID FIRE",
+    "X K SHIFT WHEN LOOP IS READY",
     "DRAG TO FLY  ·  AUTO-FIRE",
-    "TAP CHARGE WHEN IT GLOWS READY",
+    "LOOP GLOWS READY · TAP TO ROLL",
     "GAMEPAD STICK + A / B",
   ];
   lines.forEach((line, i) => label(ctx, line, W / 2, 280 + i * 22, 13, "#d5eaf3", "center"));

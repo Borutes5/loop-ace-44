@@ -151,19 +151,18 @@ test("stage 1 plays at 60fps through wingmen, boss, clear, and game over", async
   await page.keyboard.press("Space");
   await page.waitForFunction(() => window.__ACE.snapshot().phase === "play");
 
+  const readyStart = await page.evaluate(() => window.__ACE.snapshot());
+  expect(readyStart.loopGauge).toBeGreaterThanOrEqual(0.999);
   await page.keyboard.down("z");
   await page.waitForFunction(() => window.__ACE.snapshot().bullets > 0);
-  await page.waitForFunction(() => window.__ACE.snapshot().charge >= 0.999, null, { timeout: 4000 });
-  const charged = await page.evaluate(() => window.__ACE.snapshot().charge);
-  expect(charged).toBeGreaterThanOrEqual(0.999);
+  await page.waitForTimeout(350);
+  const firing = await page.evaluate(() => window.__ACE.snapshot());
+  expect(firing.stats.shots).toBeGreaterThan(3);
+  expect(firing.loopGauge).toBeGreaterThanOrEqual(0.999);
+  expect(firing.bulletSample.vy).toBeLessThan(0);
+  expect(firing.player.y).toBeGreaterThan(600);
   await page.keyboard.up("z");
-  await page.waitForFunction(() => window.__ACE.snapshot().stats.chargeShots >= 1);
-  const afterCharge = await page.evaluate(() => window.__ACE.snapshot());
-  expect(afterCharge.charge).toBe(0);
-  expect(afterCharge.stats.shots).toBeGreaterThan(3);
-  expect(afterCharge.bulletSample.vy).toBeLessThan(0);
-  expect(afterCharge.player.y).toBeGreaterThan(600);
-  const worldBefore = afterCharge.world;
+  const worldBefore = firing.world;
   await page.waitForTimeout(280);
   const scrolled = await page.evaluate(() => window.__ACE.snapshot());
   expect(scrolled.world).toBeGreaterThan(worldBefore + 8);
@@ -242,10 +241,8 @@ test("stage 1 plays at 60fps through wingmen, boss, clear, and game over", async
   expect(reset.wingmen).toBe(0);
   expect(reset.multiplier).toBe(1);
   expect(reset.loopGauge).toBe(1);
-  expect(reset.charge).toBe(0);
   expect(reset.bullets).toBe(0);
   expect(reset.stats.loops).toBe(0);
-  expect(reset.stats.chargeShots).toBe(0);
 
   if (await page.locator("#btn-auto").getAttribute("aria-pressed") === "true") {
     await page.locator("#btn-auto").click();
@@ -309,7 +306,7 @@ test("stage 1 plays at 60fps through wingmen, boss, clear, and game over", async
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("touch auto-charge reaches ready and one CHARGE tap fires", async ({ page }) => {
+test("charged loop starts full, blocks until recharged, and the button is centered", async ({ page }) => {
   test.setTimeout(30000);
   const errors = [];
   page.on("pageerror", (err) => errors.push(String(err)));
@@ -320,193 +317,181 @@ test("touch auto-charge reaches ready and one CHARGE tap fires", async ({ page }
   await page.goto("/");
   await page.locator("#game").focus();
   await page.waitForFunction(() => window.__ACE && window.__ACE.snapshot().phase === "title");
+  expect(await page.locator("#btn-fire").count()).toBe(0);
+  const version = await page.evaluate(() => window.__ACE.snapshot().version);
+  expect(version).toBe("v0.3");
 
-  const metas = await page.evaluate(() => ({
-    apple: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.content,
-    mobile: document.querySelector('meta[name="mobile-web-app-capable"]')?.content,
-    bar: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.content,
-    title: document.querySelector('meta[name="apple-mobile-web-app-title"]')?.content,
-    icon: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href"),
-    version: window.__ACE.snapshot().version,
-  }));
-  expect(metas).toEqual({
-    apple: "yes",
-    mobile: "yes",
-    bar: "black-translucent",
-    title: "LOOP ACE '44",
-    icon: "apple-touch-icon.png",
-    version: "v0.2",
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => {
+    const s = window.__ACE.snapshot();
+    const btn = document.getElementById("btn-loop");
+    return s.phase === "play" && s.loopGauge >= 0.999 && btn.classList.contains("is-ready") && btn.textContent.includes("READY");
   });
 
-  const icon = await page.request.get("/apple-touch-icon.png");
-  expect(icon.status()).toBe(200);
-  expect(icon.headers()["content-type"] || "").toContain("image/png");
-  const iconBytes = await icon.body();
-  expect(iconBytes.readUInt32BE(16)).toBe(180);
-  expect(iconBytes.readUInt32BE(20)).toBe(180);
+  const stage = await page.locator("#stage").boundingBox();
+  const loop = await page.locator("#btn-loop").boundingBox();
+  expect(loop.width).toBeGreaterThanOrEqual(96);
+  expect(loop.height).toBeGreaterThanOrEqual(96);
+  expect(Math.abs((loop.x + loop.width / 2) - (stage.x + stage.width / 2))).toBeLessThan(8);
+  const stageGap = (stage.y + stage.height) - (loop.y + loop.height);
+  expect(stageGap).toBeGreaterThanOrEqual(10);
+  expect(stageGap).toBeLessThan(40);
+  expect(loop.y).toBeGreaterThan(stage.y + stage.height * 0.7);
 
-  if (await page.locator("#btn-auto").getAttribute("aria-pressed") === "true") {
-    await page.locator("#btn-auto").click();
-  }
-  await page.keyboard.press("Space");
-  await page.waitForFunction(() => window.__ACE.snapshot().phase === "play");
-  await page.waitForTimeout(450);
-  const idle = await page.evaluate(() => window.__ACE.snapshot());
-  expect(idle.autoFire).toBe(false);
-  expect(idle.charge).toBe(0);
+  await page.screenshot({ path: "/opt/cursor/artifacts/loop-ace-v03-center-loop.png" });
 
-  const ready = await page.evaluate(() => new Promise((resolve) => {
-    document.getElementById("btn-auto").dispatchEvent(new PointerEvent("pointerdown", {
-      bubbles: true,
-      cancelable: true,
-      pointerId: 4,
-      pointerType: "touch",
-      isPrimary: true,
-      button: 0,
-      buttons: 1,
-    }));
+  const spent = await page.evaluate(() => new Promise((resolve) => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyX", key: "x", bubbles: true, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyX", key: "x", bubbles: true }));
     const t0 = performance.now();
     function tick() {
       const s = window.__ACE.snapshot();
-      const btn = document.getElementById("btn-fire");
-      const ms = performance.now() - t0;
-      if (s.charge >= 0.999 && btn.classList.contains("is-ready") && btn.textContent.includes("READY")) {
-        resolve({ ms, charge: s.charge, text: btn.textContent, charging: btn.classList.contains("is-charging") });
-        return;
-      }
-      if (ms > 5000 || s.phase !== "play") {
-        resolve({ ms, charge: s.charge, text: btn.textContent, phase: s.phase, fail: true });
-        return;
-      }
-      requestAnimationFrame(tick);
-    }
-    requestAnimationFrame(tick);
-  }));
-  expect(ready.fail, JSON.stringify(ready)).toBeFalsy();
-  expect(ready.ms).toBeGreaterThan(1600);
-  expect(ready.ms).toBeLessThan(3600);
-  expect(ready.charging).toBe(false);
-
-  const fired = await page.evaluate(() => new Promise((resolve) => {
-    const before = window.__ACE.snapshot().stats.chargeShots;
-    const btn = document.getElementById("btn-fire");
-    btn.dispatchEvent(new PointerEvent("pointerdown", {
-      bubbles: true,
-      cancelable: true,
-      pointerId: 11,
-      pointerType: "touch",
-      isPrimary: true,
-      button: 0,
-      buttons: 1,
-    }));
-    const t0 = performance.now();
-    function tick() {
-      const s = window.__ACE.snapshot();
-      if (s.stats.chargeShots > before) {
-        resolve({
-          charge: s.charge,
-          shots: s.stats.chargeShots,
-          liveCharge: s.liveCharge,
-          ready: document.getElementById("btn-fire").classList.contains("is-ready"),
+      if (s.stats.loops >= 1 && s.loopGauge < 0.05) {
+        requestAnimationFrame(() => {
+          window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyX", key: "x", bubbles: true, cancelable: true }));
+          window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyX", key: "x", bubbles: true }));
+          requestAnimationFrame(() => {
+            const mid = window.__ACE.snapshot();
+            const btn = document.getElementById("btn-loop");
+            resolve({
+              loops: mid.stats.loops,
+              gauge: mid.loopGauge,
+              looping: mid.looping,
+              charging: btn.classList.contains("is-charging"),
+              ready: btn.classList.contains("is-ready"),
+              text: btn.textContent,
+            });
+          });
         });
         return;
       }
-      if (performance.now() - t0 > 2000) resolve({ fail: true, charge: s.charge, shots: s.stats.chargeShots });
+      if (performance.now() - t0 > 2000) resolve({ fail: true, loops: s.stats.loops, gauge: s.loopGauge, phase: s.phase });
       else requestAnimationFrame(tick);
     }
     requestAnimationFrame(tick);
   }));
-  expect(fired.fail, JSON.stringify(fired)).toBeFalsy();
-  expect(fired.shots).toBe(1);
-  expect(fired.charge).toBe(0);
-  expect(fired.liveCharge).toBe(true);
-  expect(fired.ready).toBe(false);
+  expect(spent.fail, JSON.stringify(spent)).toBeFalsy();
+  expect(spent.loops).toBe(1);
+  expect(spent.gauge).toBeLessThan(0.05);
+  expect(spent.charging).toBe(true);
+  expect(spent.ready).toBe(false);
+  expect(spent.text).toMatch(/%/);
 
-  const looped = await page.evaluate(() => new Promise((resolve) => {
-    function waitFill() {
+  const refill = await page.evaluate(() => new Promise((resolve) => {
+    const held = new Set();
+    function setKey(code, key, on) {
+      if (on && !held.has(code)) {
+        held.add(code);
+        window.dispatchEvent(new KeyboardEvent("keydown", { code, key, bubbles: true, cancelable: true }));
+      } else if (!on && held.has(code)) {
+        held.delete(code);
+        window.dispatchEvent(new KeyboardEvent("keyup", { code, key, bubbles: true }));
+      }
+    }
+    setKey("ArrowRight", "ArrowRight", true);
+    function waitEnd() {
       const s = window.__ACE.snapshot();
       if (s.phase !== "play") {
-        resolve({ fail: true, phase: s.phase });
+        setKey("ArrowRight", "ArrowRight", false);
+        resolve({ fail: true, phase: s.phase, gauge: s.loopGauge });
         return;
       }
-      if (s.charge >= 0.3 && s.charge < 0.8 && s.loopGauge >= 0.995 && !s.looping) {
-        const before = s.charge;
-        window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyX", key: "x", bubbles: true, cancelable: true }));
-        window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyX", key: "x", bubbles: true }));
-        const start = performance.now();
-        function during() {
-          const now = window.__ACE.snapshot();
-          if (now.looping && performance.now() - start > 400) {
-            const mid = now.charge;
-            function after() {
-              const done = window.__ACE.snapshot();
-              if (!done.looping) {
-                const base = done.charge;
-                const mark = performance.now();
-                function later() {
-                  const end = window.__ACE.snapshot();
-                  if (performance.now() - mark > 360) {
-                    resolve({ before, mid, base, after: end.charge, looping: end.stats.loops });
-                    return;
-                  }
-                  requestAnimationFrame(later);
-                }
-                requestAnimationFrame(later);
-                return;
-              }
-              if (done.phase !== "play") resolve({ fail: true, phase: done.phase, before, mid });
-              else requestAnimationFrame(after);
-            }
-            requestAnimationFrame(after);
-            return;
-          }
-          if (!now.looping && performance.now() - start > 250) {
-            resolve({ fail: true, before, charge: now.charge, loopGauge: now.loopGauge, phase: now.phase });
-            return;
-          }
-          requestAnimationFrame(during);
+      if (s.looping) {
+        if (s.loopGauge > 0.08) {
+          setKey("ArrowRight", "ArrowRight", false);
+          resolve({ fail: true, reason: "filled during loop", gauge: s.loopGauge });
+          return;
         }
-        requestAnimationFrame(during);
+        requestAnimationFrame(waitEnd);
         return;
       }
-      requestAnimationFrame(waitFill);
-    }
-    requestAnimationFrame(waitFill);
-  }));
-  expect(looped.fail, JSON.stringify(looped)).toBeFalsy();
-  expect(looped.looping).toBeGreaterThanOrEqual(1);
-  expect(looped.mid).toBeLessThan(looped.before + 0.06);
-  expect(looped.after).toBeGreaterThan(looped.base + 0.05);
-
-  const keyboard = await page.evaluate(() => new Promise((resolve) => {
-    window.__ACE.playAgain();
-    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyZ", key: "z", bubbles: true, cancelable: true }));
-    const t0 = performance.now();
-    function tick() {
-      const s = window.__ACE.snapshot();
-      if (s.charge >= 0.999) {
-        const ms = performance.now() - t0;
-        window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyZ", key: "z", bubbles: true }));
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          const after = window.__ACE.snapshot();
-          resolve({ ms, charge: after.charge, shots: after.stats.chargeShots, auto: after.autoFire });
-        }));
-        return;
-      }
-      if (performance.now() - t0 > 4000 || s.phase !== "play") {
-        resolve({ fail: true, ms: performance.now() - t0, charge: s.charge, phase: s.phase });
-        return;
+      const atEnd = s.loopGauge;
+      const t0 = performance.now();
+      function tick() {
+        const now = window.__ACE.snapshot();
+        const btn = document.getElementById("btn-loop");
+        if (now.loopGauge >= 0.999 && btn.classList.contains("is-ready") && btn.textContent.includes("READY")) {
+          setKey("ArrowRight", "ArrowRight", false);
+          resolve({ ms: performance.now() - t0, atEnd, gauge: now.loopGauge });
+          return;
+        }
+        if (performance.now() - t0 > 9000 || now.phase !== "play") {
+          setKey("ArrowRight", "ArrowRight", false);
+          resolve({ fail: true, ms: performance.now() - t0, atEnd, gauge: now.loopGauge, phase: now.phase });
+          return;
+        }
+        requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
     }
+    requestAnimationFrame(waitEnd);
+  }));
+  expect(refill.fail, JSON.stringify(refill)).toBeFalsy();
+  expect(refill.atEnd).toBeLessThan(0.08);
+  expect(refill.ms).toBeGreaterThan(4500);
+  expect(refill.ms).toBeLessThan(7800);
+
+  const again = await page.evaluate(() => new Promise((resolve) => {
+    const before = window.__ACE.snapshot().stats.loops;
+    const btn = document.getElementById("btn-loop");
+    btn.dispatchEvent(new PointerEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 9,
+      pointerType: "touch",
+      isPrimary: true,
+      button: 0,
+      buttons: 1,
+    }));
+    const t0 = performance.now();
+    function tick() {
+      const s = window.__ACE.snapshot();
+      if (s.stats.loops > before && s.loopGauge < 0.08) {
+        resolve({ loops: s.stats.loops, gauge: s.loopGauge, bullets: s.enemyBulletCount });
+        return;
+      }
+      if (performance.now() - t0 > 2000) resolve({ fail: true, loops: s.stats.loops, gauge: s.loopGauge });
+      else requestAnimationFrame(tick);
+    }
     requestAnimationFrame(tick);
   }));
-  expect(keyboard.fail, JSON.stringify(keyboard)).toBeFalsy();
-  expect(keyboard.auto).toBe(true);
-  expect(keyboard.ms).toBeGreaterThan(700);
-  expect(keyboard.ms).toBeLessThan(1700);
-  expect(keyboard.charge).toBeLessThan(0.08);
-  expect(keyboard.shots).toBeGreaterThanOrEqual(1);
+  expect(again.fail, JSON.stringify(again)).toBeFalsy();
+  expect(again.loops).toBe(2);
+  expect(again.gauge).toBeLessThan(0.08);
+  expect(again.bullets).toBe(0);
+
+  const twins = await page.evaluate(() => new Promise((resolve) => {
+    function wait() {
+      const s = window.__ACE.snapshot();
+      if (s.looping) {
+        requestAnimationFrame(wait);
+        return;
+      }
+      const before = s.stats.shots;
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyZ", key: "z", bubbles: true, cancelable: true }));
+      const t0 = performance.now();
+      function tick() {
+        const now = window.__ACE.snapshot();
+        if (performance.now() - t0 > 280) {
+          window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyZ", key: "z", bubbles: true }));
+          resolve({
+            shots: now.stats.shots - before,
+            loops: now.stats.loops,
+            gauge: now.loopGauge,
+            vy: now.bulletSample ? now.bulletSample.vy : 0,
+          });
+          return;
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(wait);
+  }));
+  expect(twins.shots).toBeGreaterThan(2);
+  expect(twins.loops).toBe(2);
+  expect(twins.gauge).toBeLessThan(0.25);
+  expect(twins.vy).toBeLessThan(0);
 
   expect(errors, errors.join("\n")).toEqual([]);
 });

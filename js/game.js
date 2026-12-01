@@ -1,10 +1,9 @@
 import { H, W, VERSION, bossPoint, clamp, dist, angDiff, mulberry32, HISCORE_KEY } from "./config.js";
 import { WAVES } from "./stage.js";
 
-const CHARGE_TIME = 1.12;
-const AUTO_CHARGE_TIME = 2.2;
-const CHARGE_READY = 0.999;
 const LOOP_TIME = 1.2;
+const LOOP_FILL = 6;
+const LOOP_READY = 0.999;
 const PLAYER_SPEED = 312;
 
 function loadHigh() {
@@ -83,7 +82,6 @@ export function createGame(audio) {
     medalChain: 0,
     maxMultiplier: 1,
     loop: 1,
-    charge: 0,
     player: null,
     wingmen: [],
     bullets: [],
@@ -112,7 +110,6 @@ export function createGame(audio) {
   function emptyStats() {
     return {
       shots: 0,
-      chargeShots: 0,
       loops: 0,
       wingmenCollected: 0,
       medalsCollected: 0,
@@ -132,7 +129,6 @@ export function createGame(audio) {
     state.medalChain = 0;
     state.maxMultiplier = 1;
     state.loop = 1;
-    state.charge = 0;
     state.player = {
       x: W / 2,
       y: H - 190,
@@ -460,45 +456,10 @@ export function createGame(audio) {
     p.cooldown = 0.085;
   }
 
-  function fireCharge() {
+  function boostLoop(amount) {
     const p = state.player;
-    state.bullets.push({
-      x: p.x,
-      y: p.y - 28,
-      px: p.x,
-      py: p.y - 28,
-      vx: 0,
-      vy: -1120,
-      r: 14,
-      len: 54,
-      dmg: 18,
-      pierce: true,
-      kind: "charge",
-      life: 1.1,
-      dead: false,
-      hits: new Set(),
-    });
-    for (const w of state.wingmen) {
-      state.bullets.push({
-        x: w.x,
-        y: w.y - 18,
-        px: w.x,
-        py: w.y - 18,
-        vx: 0,
-        vy: -1120,
-        r: 8,
-        len: 28,
-        dmg: 8,
-        pierce: true,
-        kind: "charge",
-        life: 1.1,
-        dead: false,
-        hits: new Set(),
-      });
-    }
-    state.stats.chargeShots += 1;
-    state.shake = Math.max(state.shake, 5);
-    audio.blast();
+    if (!p || p.looping > 0 || state.phase !== "play" || state.paused) return;
+    state.loop = Math.min(1, state.loop + amount);
   }
 
   function dropMedals(x, y, n) {
@@ -536,7 +497,7 @@ export function createGame(audio) {
     boom(e.x, e.y, e.kind === "gunboat" || e.kind === "bomber" ? 22 : 14, e.kind !== "scout" && e.kind !== "red");
     dropMedals(e.x, e.y, e.medals || 1);
     audio.explode();
-    state.loop = Math.min(1, state.loop + (e.kind === "gunboat" || e.kind === "bomber" ? 0.08 : 0.045));
+    boostLoop(e.kind === "gunboat" || e.kind === "bomber" ? 0.08 : 0.045);
     if (e.group && state.groups[e.group]) {
       const grp = state.groups[e.group];
       grp.lastX = e.x;
@@ -672,7 +633,7 @@ export function createGame(audio) {
 
   function activateLoop() {
     const p = state.player;
-    if (state.loop < 0.995 || p.looping > 0) return;
+    if (state.loop < LOOP_READY || p.looping > 0) return;
     state.loop = 0;
     p.looping = LOOP_TIME;
     p.loopAge = 0;
@@ -849,14 +810,7 @@ export function createGame(audio) {
       return;
     }
 
-    if (state.paused) {
-      if (input.fireReleased) {
-        if (state.charge >= 0.92) fireCharge();
-        state.charge = 0;
-        audio.chargeStop();
-      }
-      return;
-    }
+    if (state.paused) return;
 
     updateFX(dt);
 
@@ -907,23 +861,7 @@ export function createGame(audio) {
     }
     if (p.invuln > 0 && p.looping <= 0) p.invuln = Math.max(0, p.invuln - dt);
 
-    if (state.loop < 1 && p.looping <= 0) state.loop = Math.min(1, state.loop + dt * 0.085);
-
-    const manualCharging = input.manual && p.looping <= 0;
-    const autoCharging = !!input.auto && !input.manual && p.looping <= 0 && state.charge < 1;
-    if (manualCharging) {
-      state.charge = Math.min(1, state.charge + dt / CHARGE_TIME);
-      audio.charge(state.charge);
-    } else if (autoCharging) {
-      const prevCharge = state.charge;
-      state.charge = Math.min(1, state.charge + dt / AUTO_CHARGE_TIME);
-      if (state.charge < 1) audio.charge(state.charge);
-      else if (prevCharge < 1) audio.chargeStop();
-    } else if (input.manual && state.charge > 0 && !input.fireReleased) {
-      audio.charge(state.charge);
-    } else if (!input.manual && p.looping > 0) {
-      audio.chargeStop();
-    }
+    if (state.loop < 1 && p.looping <= 0) state.loop = Math.min(1, state.loop + dt / LOOP_FILL);
     if (p.looping <= 0) {
       const trigger = input.firePressed || (input.fire && p.cooldown <= 0);
       if (trigger) fireTwin();
@@ -931,15 +869,6 @@ export function createGame(audio) {
       else p.cooldown = Math.min(p.cooldown, 0.02);
     } else {
       p.cooldown = 0;
-    }
-    if (input.chargeTap && state.charge >= CHARGE_READY && p.looping <= 0) {
-      fireCharge();
-      state.charge = 0;
-      audio.chargeStop();
-    } else if (input.fireReleased) {
-      if (state.charge >= 0.92 && p.looping <= 0) fireCharge();
-      state.charge = 0;
-      audio.chargeStop();
     }
     if (input.loop) activateLoop();
 
@@ -1106,7 +1035,7 @@ export function createGame(audio) {
           bumpMultiplier();
           state.stats.medalsCollected += 1;
           addScore(200, m.x, m.y);
-          state.loop = Math.min(1, state.loop + 0.04);
+          boostLoop(0.04);
           audio.medal();
         }
       }
@@ -1171,7 +1100,6 @@ export function createGame(audio) {
       fire: false,
       manual: false,
       auto: false,
-      chargeTap: false,
       touch: null,
       loop: false,
       pause: false,
@@ -1204,9 +1132,7 @@ export function createGame(audio) {
       multiplier: state.multiplier,
       medalChain: state.medalChain,
       loopGauge: state.loop,
-      charge: state.charge,
       version: VERSION,
-      liveCharge: state.bullets.some((b) => b.kind === "charge" && b.pierce && !b.dead),
       fps: state.fps,
       looping: !!(p && p.looping > 0),
       invuln: p ? p.invuln : 0,
