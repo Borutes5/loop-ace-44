@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="LOOP ACE '44 — an original portrait arcade shooter over the Solara Sea." />
+  <title>LOOP ACE '44</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23021520' width='16' height='16'/%3E%3Cpath fill='%239ec4d6' d='M1 8h7l3-2.2v4.4L8 8z'/%3E%3Cpath fill='%23e25b2a' d='M8 7h2v2H8z'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game" width="540" height="960" tabindex="0" aria-label="LOOP ACE 44 arcade canvas"></canvas>
+    <button id="btn-mute" type="button" aria-pressed="false">SOUND</button>
+    <div id="touch-ui">
+      <p id="touch-hint">DRAG ANYWHERE · PLANE SITS ABOVE YOUR THUMB</p>
+      <button id="btn-auto" type="button" aria-pressed="false">AUTO-FIRE</button>
+      <button id="btn-loop" type="button">LOOP</button>
+      <button id="btn-fire" type="button">CHARGE<span>HOLD</span></button>
+    </div>
+    <button id="btn-again" type="button" hidden>PLAY AGAIN</button>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

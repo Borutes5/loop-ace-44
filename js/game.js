@@ -1,0 +1,1225 @@
+import { H, W, bossPoint, clamp, dist, angDiff, mulberry32, HISCORE_KEY } from "./config.js";
+import { WAVES } from "./stage.js";
+
+const CHARGE_TIME = 1.12;
+const LOOP_TIME = 1.2;
+const PLAYER_SPEED = 312;
+
+function loadHigh() {
+  try {
+    if (typeof localStorage === "undefined") return 0;
+    return Number(localStorage.getItem(HISCORE_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveHigh(score) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(HISCORE_KEY, String(score));
+  } catch {
+    /* private mode */
+  }
+}
+
+function makeScenery(rand) {
+  const islands = [];
+  let x = 80;
+  for (let i = 0; i < 26; i++) {
+    const r = 26 + rand() * 78;
+    const n = 7 + (rand() * 4) | 0;
+    const pts = [];
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      const rr = r * (0.62 + rand() * 0.5);
+      pts.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.7]);
+    }
+    islands.push({
+      x,
+      y: 28 + rand() * (W - 56),
+      pts,
+      far: rand() > 0.45,
+      sand: rand() > 0.4,
+      palms: rand() > 0.55,
+    });
+    x += 170 + rand() * 250;
+  }
+  const clouds = [];
+  let cx = 40;
+  for (let i = 0; i < 16; i++) {
+    clouds.push({
+      x: cx,
+      y: 24 + rand() * (W - 48),
+      s: 0.7 + rand() * 1.35,
+      puffs: [0, 1, 2, 3].map(() => [
+        (rand() - 0.5) * 46,
+        (rand() - 0.5) * 18,
+        14 + rand() * 18,
+      ]),
+    });
+    cx += 200 + rand() * 220;
+  }
+  return { islands, clouds, span: x };
+}
+
+export function createGame(audio) {
+  const rand = mulberry32(0xace1944);
+  const scenery = makeScenery(rand);
+  let uid = 1;
+
+  const state = {
+    phase: "title",
+    paused: false,
+    time: 0,
+    anim: 0,
+    world: 0,
+    score: 0,
+    high: loadHigh(),
+    lives: 3,
+    multiplier: 1,
+    medalChain: 0,
+    maxMultiplier: 1,
+    loop: 1,
+    charge: 0,
+    player: null,
+    wingmen: [],
+    bullets: [],
+    enemyBullets: [],
+    enemies: [],
+    medals: [],
+    pickups: [],
+    particles: [],
+    shockwaves: [],
+    explosions: [],
+    popups: [],
+    groups: {},
+    boss: null,
+    warningOn: false,
+    waveIndex: 0,
+    shake: 0,
+    deathTimer: 0,
+    banner: null,
+    flash: 0,
+    scenery,
+    muted: false,
+    stats: emptyStats(),
+    fps: 60,
+  };
+
+  function emptyStats() {
+    return {
+      shots: 0,
+      chargeShots: 0,
+      loops: 0,
+      wingmenCollected: 0,
+      medalsCollected: 0,
+      medalsMissed: 0,
+    };
+  }
+
+  function reset() {
+    uid = 1;
+    state.phase = "title";
+    state.paused = false;
+    state.time = 0;
+    state.world = 0;
+    state.score = 0;
+    state.lives = 3;
+    state.multiplier = 1;
+    state.medalChain = 0;
+    state.maxMultiplier = 1;
+    state.loop = 1;
+    state.charge = 0;
+    state.player = {
+      x: W / 2,
+      y: H - 190,
+      vx: 0,
+      vy: 0,
+      bank: 0,
+      prop: 0,
+      cooldown: 0,
+      looping: 0,
+      loopAge: 0,
+      invuln: 0,
+    };
+    state.wingmen = [];
+    state.bullets = [];
+    state.enemyBullets = [];
+    state.enemies = [];
+    state.medals = [];
+    state.pickups = [];
+    state.particles = [];
+    state.shockwaves = [];
+    state.explosions = [];
+    state.popups = [];
+    state.groups = {};
+    state.boss = null;
+    state.warningOn = false;
+    state.waveIndex = 0;
+    state.shake = 0;
+    state.deathTimer = 0;
+    state.banner = null;
+    state.flash = 0;
+    state.stats = emptyStats();
+    audio.chargeStop();
+  }
+
+  function noteHigh() {
+    if (state.score > state.high) {
+      state.high = state.score;
+      saveHigh(state.high);
+    }
+  }
+
+  function banner(text, dur = 1.5) {
+    state.banner = { text, t: dur, max: dur };
+  }
+
+  function addScore(base, x, y) {
+    const pts = Math.round(base * state.multiplier);
+    state.score += pts;
+    noteHigh();
+    if (x != null) {
+      state.popups.push({ x, y, text: String(pts), t: 0.7, max: 0.7 });
+      if (state.popups.length > 10) state.popups.shift();
+    }
+    return pts;
+  }
+
+  function bumpMultiplier() {
+    state.medalChain += 1;
+    const steps = [1, 2, 4, 8];
+    state.multiplier = steps[Math.min(3, state.medalChain)];
+    if (state.multiplier > state.maxMultiplier) state.maxMultiplier = state.multiplier;
+  }
+
+  function breakChain() {
+    state.stats.medalsMissed += 1;
+    if (state.medalChain > 0 || state.multiplier > 1) {
+      state.medalChain = 0;
+      state.multiplier = 1;
+      banner("CHAIN LOST", 0.9);
+    }
+  }
+
+  function boom(x, y, size, heavy = false) {
+    state.explosions.push({ x, y, t: 0, life: heavy ? 0.55 : 0.38, size });
+    const n = heavy ? 14 : 8;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.2;
+      const sp = 40 + Math.random() * (heavy ? 180 : 110);
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        t: 0,
+        life: 0.28 + Math.random() * 0.28,
+        size: 1.5 + Math.random() * 2.2,
+        color: Math.random() > 0.4 ? "#ffd56a" : "#ff5a32",
+      });
+    }
+    if (state.particles.length > 120) state.particles.splice(0, state.particles.length - 120);
+    state.shake = Math.max(state.shake, heavy ? 7 : 3.5);
+  }
+
+  function eBullet(x, y, vx, vy, r = 4.2) {
+    if (state.enemyBullets.length > 96) return;
+    state.enemyBullets.push({ x, y, vx, vy, r, dead: false });
+  }
+
+  function spawnEnemy(spec) {
+    state.enemies.push({
+      id: uid++,
+      dead: false,
+      retired: false,
+      hitFlash: 0,
+      turret: Math.PI,
+      phase: Math.random() * Math.PI * 2,
+      ...spec,
+    });
+  }
+
+  function spawnWave(wave) {
+    if (wave.type === "warning") {
+      state.warningOn = true;
+      banner("WARNING!", 2.4);
+      audio.siren();
+      return;
+    }
+    if (wave.type === "boss") {
+      beginBoss();
+      return;
+    }
+    if (wave.type === "v" || wave.type === "red") {
+      const n = wave.n;
+      const mid = (n - 1) / 2;
+      const group = wave.type === "red" ? wave.id : null;
+      if (group) {
+        state.groups[group] = { kind: "red", total: n, left: n, killed: 0, done: false, lastX: wave.y, lastY: 80 };
+        banner("RED BONUS SQUADRON", 1.6);
+      }
+      for (let i = 0; i < n; i++) {
+        const row = Math.abs(i - mid);
+        const lane = clamp(wave.y + (i - mid) * 30, 36, W - 36);
+        spawnEnemy({
+          kind: wave.type === "red" ? "red" : "scout",
+          x: lane,
+          y: -36 - row * 42,
+          baseX: lane,
+          vx: 0,
+          vy: wave.speed,
+          hp: wave.hp,
+          r: 15,
+          fireT: wave.fireT + row * 0.08,
+          fireEvery: wave.fireEvery,
+          score: wave.score,
+          medals: 1,
+          group,
+          amp: wave.amp || 0,
+          freq: 2.2,
+          pattern: "plane",
+        });
+      }
+      return;
+    }
+    if (wave.type === "lane") {
+      wave.ys.forEach((laneX, lane) => {
+        for (let i = 0; i < wave.n; i++) {
+          const x = clamp(laneX, 36, W - 36);
+          spawnEnemy({
+            kind: "scout",
+            x,
+            y: -28 - i * 52 - lane * 18,
+            baseX: x,
+            vx: 0,
+            vy: wave.speed,
+            hp: wave.hp,
+            r: 15,
+            fireT: wave.fireT + i * 0.12,
+            fireEvery: wave.fireEvery,
+            score: wave.score,
+            medals: 1,
+            group: null,
+            amp: 0,
+            freq: 2,
+            pattern: "plane",
+          });
+        }
+      });
+      return;
+    }
+    if (wave.type === "gunboat") {
+      spawnEnemy({
+        kind: "gunboat",
+        x: clamp(wave.y, 48, W - 48),
+        y: -100,
+        baseX: clamp(wave.y, 48, W - 48),
+        vx: 0,
+        vy: 34,
+        hp: wave.hp,
+        r: 28,
+        fireT: 1.1,
+        fireEvery: 1.45,
+        score: wave.score,
+        medals: 2,
+        group: null,
+        amp: 0,
+        freq: 1,
+        pattern: "boat",
+        turret: Math.PI / 2,
+      });
+      return;
+    }
+    if (wave.type === "bomber") {
+      const x = clamp(wave.y, 48, W - 48);
+      spawnEnemy({
+        kind: "bomber",
+        x,
+        y: -80,
+        baseX: x,
+        vx: 0,
+        vy: 56,
+        hp: wave.hp,
+        r: 26,
+        fireT: 0.7,
+        fireEvery: 1.25,
+        score: wave.score,
+        medals: 2,
+        group: null,
+        amp: 18,
+        freq: 1.1,
+        pattern: "plane",
+      });
+      return;
+    }
+    if (wave.type === "pincer") {
+      const count = wave.n || 3;
+      for (let i = 0; i < count; i++) {
+        spawnEnemy({
+          kind: "scout",
+          x: -16,
+          y: -40 - i * 56,
+          baseX: 70,
+          vx: 120,
+          vy: wave.speed,
+          hp: wave.hp,
+          r: 15,
+          fireT: 0.7,
+          fireEvery: 1.15,
+          score: wave.score,
+          medals: 1,
+          group: null,
+          amp: 0,
+          freq: 1,
+          pattern: "pincer",
+          stopX: 78 + i * 36,
+        });
+        spawnEnemy({
+          kind: "scout",
+          x: W + 16,
+          y: -40 - i * 56,
+          baseX: W - 70,
+          vx: -120,
+          vy: wave.speed,
+          hp: wave.hp,
+          r: 15,
+          fireT: 0.7,
+          fireEvery: 1.15,
+          score: wave.score,
+          medals: 1,
+          group: null,
+          amp: 0,
+          freq: 1,
+          pattern: "pincer",
+          stopX: W - 78 - i * 36,
+        });
+      }
+    }
+  }
+
+  function beginBoss() {
+    state.warningOn = true;
+    for (const e of state.enemies) boom(e.x, e.y, 10, false);
+    state.enemies = [];
+    state.enemyBullets = [];
+    state.boss = {
+      x: W / 2,
+      y: -170,
+      state: "enter",
+      coreHp: 240,
+      coreMax: 240,
+      pattern: 0,
+      telegraph: 0,
+      cooldown: 0.4,
+      pending: 0,
+      dying: 0,
+      explodeT: 0,
+      turrets: [
+        { name: "NOSE", ox: -78, oy: 0, hp: 50, max: 50, alive: true, r: 18, aim: Math.PI / 2 },
+        { name: "UPPER", ox: 18, oy: -50, hp: 42, max: 42, alive: true, r: 16, aim: Math.PI / 2 },
+        { name: "LOWER", ox: 18, oy: 50, hp: 42, max: 42, alive: true, r: 16, aim: Math.PI / 2 },
+      ],
+    };
+    banner("IRON ALBATROSS", 1.8);
+  }
+
+  function layoutWingmen() {
+    const p = state.player;
+    for (const w of state.wingmen) {
+      if (p.looping > 0) {
+        const u = p.loopAge / LOOP_TIME;
+        const ang = u * Math.PI * 2 * w.slot;
+        w.x = p.x + Math.cos(ang) * 40;
+        w.y = p.y + Math.sin(ang) * 40;
+      } else {
+        w.x = p.x + w.slot * 48 + Math.sin(state.anim * 3 + w.slot) * 2;
+        w.y = p.y + 22;
+      }
+    }
+  }
+
+  function fireTwin() {
+    const p = state.player;
+    const origins = [
+      [p.x - 11, p.y - 22],
+      [p.x + 11, p.y - 22],
+    ];
+    for (const w of state.wingmen) origins.push([w.x, w.y - 16]);
+    for (const [x, y] of origins) {
+      state.bullets.push({
+        x, y, px: x, py: y, vx: 0, vy: -980, r: 3.4, dmg: 1,
+        pierce: false, kind: "twin", life: 1.2, dead: false, hits: null,
+      });
+    }
+    state.stats.shots += 1;
+    audio.shoot();
+    p.cooldown = 0.085;
+  }
+
+  function fireCharge() {
+    const p = state.player;
+    state.bullets.push({
+      x: p.x,
+      y: p.y - 28,
+      px: p.x,
+      py: p.y - 28,
+      vx: 0,
+      vy: -1120,
+      r: 14,
+      len: 54,
+      dmg: 18,
+      pierce: true,
+      kind: "charge",
+      life: 1.1,
+      dead: false,
+      hits: new Set(),
+    });
+    for (const w of state.wingmen) {
+      state.bullets.push({
+        x: w.x,
+        y: w.y - 18,
+        px: w.x,
+        py: w.y - 18,
+        vx: 0,
+        vy: -1120,
+        r: 8,
+        len: 28,
+        dmg: 8,
+        pierce: true,
+        kind: "charge",
+        life: 1.1,
+        dead: false,
+        hits: new Set(),
+      });
+    }
+    state.stats.chargeShots += 1;
+    state.shake = Math.max(state.shake, 5);
+    audio.blast();
+  }
+
+  function dropMedals(x, y, n) {
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.7;
+      state.medals.push({
+        x,
+        y,
+        vx: Math.cos(a) * 70,
+        vy: Math.sin(a) * 50 + 30,
+        spin: Math.random() * Math.PI,
+        arm: 0.42,
+        dead: false,
+      });
+    }
+  }
+
+  function spawnW(x, y) {
+    state.pickups.push({
+      x: clamp(x, 36, W - 36),
+      y: clamp(y, 40, H - 80),
+      vx: 0,
+      vy: 42,
+      arm: 0.12,
+      dead: false,
+    });
+    banner("WINGMAN", 1.2);
+  }
+
+  function onKill(e) {
+    if (e.retired) return;
+    e.retired = true;
+    e.dead = true;
+    addScore(e.score, e.x, e.y);
+    boom(e.x, e.y, e.kind === "gunboat" || e.kind === "bomber" ? 22 : 14, e.kind !== "scout" && e.kind !== "red");
+    dropMedals(e.x, e.y, e.medals || 1);
+    audio.explode();
+    state.loop = Math.min(1, state.loop + (e.kind === "gunboat" || e.kind === "bomber" ? 0.08 : 0.045));
+    if (e.group && state.groups[e.group]) {
+      const grp = state.groups[e.group];
+      grp.lastX = e.x;
+      grp.lastY = e.y;
+      grp.left -= 1;
+      grp.killed += 1;
+      if (grp.left <= 0 && !grp.done) {
+        grp.done = true;
+        if (grp.kind === "red" && grp.killed >= grp.total) spawnW(grp.lastX, grp.lastY);
+      }
+    }
+  }
+
+  function retireEscape(e) {
+    if (e.retired) return;
+    e.retired = true;
+    e.dead = true;
+    if (e.group && state.groups[e.group]) {
+      const grp = state.groups[e.group];
+      grp.left -= 1;
+      if (grp.left <= 0) grp.done = true;
+    }
+  }
+
+  function damageEnemy(e, dmg) {
+    if (!e || e.dead) return;
+    e.hp -= dmg;
+    e.hitFlash = 0.08;
+    if (e.hp <= 0) onKill(e);
+  }
+
+  function coreExposed() {
+    const b = state.boss;
+    return b && b.turrets.every((t) => !t.alive);
+  }
+
+  function hurtTurret(t, dmg, ox, oy) {
+    if (!t.alive) return;
+    t.hp -= dmg;
+    if (t.hp <= 0) {
+      t.alive = false;
+      t.hp = 0;
+      const spot = bossPoint(state.boss.x, state.boss.y, t.ox, t.oy);
+      boom(spot.x, spot.y, 18, true);
+      addScore(2000, spot.x, spot.y);
+      audio.explode();
+      if (coreExposed()) {
+        banner("CORE EXPOSED", 1.4);
+        audio.blast();
+      }
+    } else {
+      const nick = bossPoint(state.boss.x, state.boss.y, ox ?? t.ox, oy ?? t.oy);
+      state.explosions.push({
+        x: nick.x,
+        y: nick.y,
+        t: 0,
+        life: 0.16,
+        size: 8,
+      });
+    }
+  }
+
+  function hurtCore(dmg) {
+    const b = state.boss;
+    if (!b || b.state === "dying" || b.state === "dead") return;
+    if (b.state !== "fight") return;
+    const mul = coreExposed() ? 1 : 0.35;
+    b.coreHp -= dmg * mul;
+    if (b.coreHp <= 0) {
+      b.coreHp = 0;
+      b.state = "dying";
+      b.dying = 2.7;
+      b.explodeT = 0;
+      state.enemyBullets = [];
+      addScore(20000, b.x, b.y);
+      audio.bossBoom();
+      state.shake = 12;
+    }
+  }
+
+  function strikeBoss(dmg) {
+    const b = state.boss;
+    if (!b || b.state === "dying" || b.state === "dead") return;
+    if (b.state !== "fight") b.state = "fight";
+    for (const t of b.turrets) hurtTurret(t, dmg);
+    hurtCore(dmg);
+  }
+
+  function hurtPlayer(x, y) {
+    const p = state.player;
+    if (!p || p.invuln > 0 || p.looping > 0 || state.lives <= 0) return;
+    if (state.wingmen.length) {
+      let idx = 0;
+      let best = Infinity;
+      state.wingmen.forEach((w, i) => {
+        const d = dist(w.x, w.y, x, y);
+        if (d < best) {
+          best = d;
+          idx = i;
+        }
+      });
+      const [w] = state.wingmen.splice(idx, 1);
+      boom(w.x, w.y, 12, false);
+      audio.hit();
+      p.invuln = 0.65;
+      banner("WINGMAN LOST", 0.8);
+      return;
+    }
+    state.lives -= 1;
+    p.invuln = 2;
+    boom(p.x, p.y, 20, true);
+    audio.hit();
+    state.flash = 0.25;
+    if (state.lives <= 0) {
+      state.deathTimer = 1.05;
+      p.invuln = 99;
+    }
+  }
+
+  function playerCockpit() {
+    const p = state.player;
+    return { x: p.x, y: p.y - 6, r: 9 };
+  }
+
+  function hitsPlayer(x, y, r) {
+    const c = playerCockpit();
+    if (dist(c.x, c.y, x, y) < c.r + r) return "player";
+    for (const w of state.wingmen) {
+      if (dist(w.x, w.y, x, y) < 11 + r) return "wing";
+    }
+    return null;
+  }
+
+  function activateLoop() {
+    const p = state.player;
+    if (state.loop < 0.995 || p.looping > 0) return;
+    state.loop = 0;
+    p.looping = LOOP_TIME;
+    p.loopAge = 0;
+    p.invuln = Math.max(p.invuln, LOOP_TIME);
+    state.stats.loops += 1;
+    state.enemyBullets = [];
+    for (const e of state.enemies) {
+      const dmg = e.kind === "gunboat" ? 18 : e.kind === "bomber" ? 20 : 99;
+      damageEnemy(e, dmg);
+    }
+    if (state.boss && (state.boss.state === "fight" || state.boss.state === "enter")) {
+      if (state.boss.state === "enter") {
+        /* intro armor holds — shockwave still reaches a fighting boss only */
+      } else {
+        for (const t of state.boss.turrets) hurtTurret(t, 26);
+        hurtCore(20);
+      }
+    }
+    state.shockwaves.push({ x: p.x, y: p.y, r: 12, t: 0, life: 0.55 });
+    audio.loop();
+    state.shake = Math.max(state.shake, 6);
+  }
+
+  function swept(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const l2 = dx * dx + dy * dy || 1;
+    let t = ((px - x1) * dx + (py - y1) * dy) / l2;
+    t = clamp(t, 0, 1);
+    const x = x1 + t * dx;
+    const y = y1 + t * dy;
+    return Math.hypot(px - x, py - y);
+  }
+
+  function updateWaves(dt) {
+    while (state.waveIndex < WAVES.length && WAVES[state.waveIndex].t <= state.time) {
+      spawnWave(WAVES[state.waveIndex]);
+      state.waveIndex += 1;
+    }
+  }
+
+  function updateBoss(dt) {
+    const b = state.boss;
+    if (!b) return;
+    const p = state.player;
+    if (b.state === "enter") {
+      b.y += 120 * dt;
+      b.x = W / 2 + Math.sin(state.time * 1.3) * 24;
+      if (b.y >= 210) {
+        b.y = 210;
+        b.state = "fight";
+        b.cooldown = 0.35;
+        state.warningOn = false;
+      }
+      return;
+    }
+    if (b.state === "dying") {
+      b.dying -= dt;
+      b.explodeT -= dt;
+      b.x = W / 2 + Math.sin(state.anim * 4) * 10;
+      if (b.explodeT <= 0) {
+        b.explodeT = 0.14;
+        boom(b.x + (Math.random() - 0.5) * 170, b.y + (Math.random() - 0.5) * 110, 16 + Math.random() * 14, true);
+        if (Math.random() > 0.35) audio.bossBoom();
+      }
+      if (b.dying <= 0) {
+        b.state = "dead";
+        state.phase = "clear";
+        noteHigh();
+        audio.fanfare();
+        state.banner = null;
+      }
+      return;
+    }
+
+    const xTarget = b.pattern % 4 === 1 ? 130 : b.pattern % 4 === 3 ? W - 130 : W / 2;
+    b.x += clamp(xTarget - b.x, -80, 80) * dt;
+    for (const t of b.turrets) {
+      if (!t.alive) continue;
+      const pos = bossPoint(b.x, b.y, t.ox, t.oy);
+      const want = Math.atan2(p.y - pos.y, p.x - pos.x);
+      t.aim += angDiff(want, t.aim) * Math.min(1, dt * 4);
+    }
+    if (b.telegraph > 0) {
+      b.telegraph -= dt;
+      if (b.telegraph <= 0) {
+        fireBossPattern(b.pending);
+        b.pattern += 1;
+        const fast = b.coreHp < b.coreMax * 0.45;
+        b.cooldown = fast ? 1.05 : 1.55;
+      }
+      return;
+    }
+    b.cooldown -= dt;
+    if (b.cooldown <= 0) {
+      b.pending = b.pattern % 3;
+      b.telegraph = 0.48;
+    }
+  }
+
+  function fireBossPattern(kind) {
+    const b = state.boss;
+    const p = state.player;
+    if (kind === 0) {
+      const nose = bossPoint(b.x, b.y, -78, 0);
+      const ang = Math.atan2(p.y - nose.y, p.x - nose.x);
+      for (let i = -2; i <= 2; i++) {
+        const a = ang + i * 0.16;
+        eBullet(nose.x, nose.y, Math.cos(a) * 250, Math.sin(a) * 250, 5);
+      }
+      return;
+    }
+    if (kind === 1) {
+      const core = bossPoint(b.x, b.y, 12, 0);
+      const spin = b.pattern * 0.2;
+      for (let i = 0; i < 12; i++) {
+        const a = spin + (i / 12) * Math.PI * 2;
+        eBullet(core.x, core.y, Math.cos(a) * 165, Math.sin(a) * 165, 4.4);
+      }
+      return;
+    }
+    for (const t of b.turrets) {
+      if (!t.alive) continue;
+      const pos = bossPoint(b.x, b.y, t.ox, t.oy);
+      for (const s of [-0.22, 0, 0.22]) {
+        const a = Math.PI / 2 + s;
+        eBullet(pos.x, pos.y, Math.cos(a) * 270, Math.sin(a) * 270, 4.4);
+      }
+    }
+  }
+
+  function updateFX(dt) {
+    state.anim += dt;
+    state.shake = Math.max(0, state.shake - dt * 14);
+    state.flash = Math.max(0, state.flash - dt);
+    if (state.banner) {
+      state.banner.t -= dt;
+      if (state.banner.t <= 0) state.banner = null;
+    }
+    for (const ex of state.explosions) ex.t += dt;
+    state.explosions = state.explosions.filter((ex) => ex.t < ex.life);
+    for (const p of state.particles) {
+      p.t += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.98;
+      p.vy *= 0.98;
+    }
+    state.particles = state.particles.filter((p) => p.t < p.life);
+    for (const s of state.shockwaves) s.t += dt;
+    state.shockwaves = state.shockwaves.filter((s) => s.t < s.life);
+    for (const pop of state.popups) pop.t -= dt;
+    state.popups = state.popups.filter((pop) => pop.t > 0);
+    if (state.player) state.player.prop += dt * 46;
+  }
+
+  function update(dt, input) {
+    if (input.mute) state.muted = audio.toggleMute();
+    if (input.pause && state.phase === "play" && state.deathTimer <= 0) {
+      state.paused = !state.paused;
+    }
+
+    if (state.phase === "title") {
+      state.world += dt * 38;
+      updateFX(dt);
+      if (state.player) state.player.bank = Math.sin(state.anim * 0.9) * 0.45;
+      if (input.start) start();
+      return;
+    }
+
+    if (state.phase === "clear" || state.phase === "over") {
+      updateFX(dt);
+      if (input.start) start();
+      return;
+    }
+
+    if (state.paused) {
+      if (input.fireReleased) {
+        if (state.charge >= 0.92) fireCharge();
+        state.charge = 0;
+        audio.chargeStop();
+      }
+      return;
+    }
+
+    updateFX(dt);
+
+    if (state.deathTimer > 0) {
+      state.deathTimer -= dt;
+      if (state.deathTimer <= 0) {
+        state.phase = "over";
+        noteHigh();
+      }
+      return;
+    }
+
+    const p = state.player;
+    state.time += dt;
+    state.world += dt * 86;
+
+    if (input.touch && p.looping <= 0) {
+      const prevX = p.x;
+      p.x = input.touch.x;
+      p.y = input.touch.y;
+      p.vx = (p.x - prevX) / Math.max(dt, 0.001);
+      p.vy = 0;
+    } else if (p.looping <= 0) {
+      let mx = input.ax;
+      let my = input.ay;
+      const m = Math.hypot(mx, my);
+      if (m > 1) {
+        mx /= m;
+        my /= m;
+      }
+      p.x += mx * PLAYER_SPEED * dt;
+      p.y += my * PLAYER_SPEED * dt;
+      p.vx = mx * PLAYER_SPEED;
+      p.vy = my * PLAYER_SPEED;
+    }
+    p.x = clamp(p.x, 28, W - 28);
+    p.y = clamp(p.y, 72, H - 28);
+    const targetBank = clamp(p.vx / PLAYER_SPEED, -1, 1);
+    p.bank += (targetBank - p.bank) * Math.min(1, dt * 10);
+
+    if (p.looping > 0) {
+      p.looping -= dt;
+      p.loopAge += dt;
+      if (p.looping <= 0) {
+        p.looping = 0;
+        p.invuln = Math.max(0, p.invuln);
+      }
+    }
+    if (p.invuln > 0 && p.looping <= 0) p.invuln = Math.max(0, p.invuln - dt);
+
+    if (state.loop < 1 && p.looping <= 0) state.loop = Math.min(1, state.loop + dt * 0.085);
+
+    const charging = input.manual && p.looping <= 0;
+    if (charging) {
+      state.charge = Math.min(1, state.charge + dt / CHARGE_TIME);
+      audio.charge(state.charge);
+    } else if (state.charge > 0 && !input.fireReleased) {
+      audio.charge(state.charge);
+    }
+    if (p.looping <= 0) {
+      const trigger = input.firePressed || (input.fire && p.cooldown <= 0);
+      if (trigger) fireTwin();
+      else if (input.fire) p.cooldown -= dt;
+      else p.cooldown = Math.min(p.cooldown, 0.02);
+    } else {
+      p.cooldown = 0;
+    }
+    if (input.fireReleased) {
+      if (state.charge >= 0.92 && p.looping <= 0) fireCharge();
+      state.charge = 0;
+      audio.chargeStop();
+    }
+    if (input.loop) activateLoop();
+
+    layoutWingmen();
+    updateWaves(dt);
+    updateBoss(dt);
+
+    for (const e of state.enemies) {
+      e.hitFlash = Math.max(0, e.hitFlash - dt);
+      e.phase += dt;
+      if (e.pattern === "pincer") {
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        if (e.vx > 0 && e.x >= e.stopX) e.vx = 0;
+        if (e.vx < 0 && e.x <= e.stopX) e.vx = 0;
+      } else if (e.pattern === "boat") {
+        e.y += e.vy * dt;
+        const want = Math.atan2(p.y - e.y, p.x - e.x);
+        e.turret += angDiff(want, e.turret) * Math.min(1, dt * 0.9);
+      } else {
+        e.y += e.vy * dt;
+        e.x = e.baseX + Math.sin(e.phase * e.freq) * e.amp;
+      }
+      e.fireT -= dt;
+      if (e.fireT <= 0 && e.y > -10 && e.y < H - 30) {
+        e.fireT = e.fireEvery;
+        if (e.kind === "gunboat") {
+          for (const s of [-0.18, 0, 0.18]) {
+            const a = e.turret + s;
+            eBullet(e.x, e.y + 10, Math.cos(a) * 175, Math.sin(a) * 175, 4.5);
+          }
+        } else if (e.kind === "bomber") {
+          eBullet(e.x - 12, e.y + 16, -20, 185, 4.4);
+          eBullet(e.x + 12, e.y + 16, 20, 185, 4.4);
+          if (e.phase % 2 > 1) {
+            const a = Math.atan2(p.y - e.y, p.x - e.x);
+            eBullet(e.x, e.y + 12, Math.cos(a) * 180, Math.sin(a) * 180, 4.4);
+          }
+        } else {
+          eBullet(e.x, e.y + 16, 0, 195, 4);
+        }
+      }
+      if (e.y > H + 90 || e.x < -90 || e.x > W + 90) retireEscape(e);
+    }
+
+    for (const b of state.bullets) {
+      b.px = b.x;
+      b.py = b.y;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+      if (b.life <= 0 || b.y < -50 || b.y > H + 40 || b.x < -40 || b.x > W + 40) b.dead = true;
+    }
+
+    for (const b of state.bullets) {
+      if (b.dead) continue;
+      for (const e of state.enemies) {
+        if (e.dead) continue;
+        if (b.hits && b.hits.has(e.id)) continue;
+        const reach = swept(e.x, e.y, b.px, b.py, b.x, b.y);
+        if (reach < e.r + b.r) {
+          if (b.hits) b.hits.add(e.id);
+          damageEnemy(e, b.dmg);
+          if (!b.pierce) {
+            b.dead = true;
+            break;
+          }
+        }
+      }
+      const boss = state.boss;
+      if (!b.dead && boss && (boss.state === "fight" || boss.state === "dying")) {
+        for (const t of boss.turrets) {
+          if (!t.alive) continue;
+          const key = `t${t.name}`;
+          if (b.hits && b.hits.has(key)) continue;
+          const spot = bossPoint(boss.x, boss.y, t.ox, t.oy);
+          const tx = spot.x;
+          const ty = spot.y;
+          if (swept(tx, ty, b.px, b.py, b.x, b.y) < t.r + b.r) {
+            if (b.hits) b.hits.add(key);
+            hurtTurret(t, b.dmg);
+            if (!b.pierce) {
+              b.dead = true;
+              break;
+            }
+          }
+        }
+        if (!b.dead) {
+          const key = "core";
+          if (!(b.hits && b.hits.has(key))) {
+            const core = bossPoint(boss.x, boss.y, 12, 0);
+            const cx = core.x;
+            const cy = core.y;
+            if (swept(cx, cy, b.px, b.py, b.x, b.y) < 22 + b.r) {
+              if (b.hits) b.hits.add(key);
+              hurtCore(b.dmg);
+              if (!b.pierce) b.dead = true;
+            }
+          }
+        }
+      }
+    }
+
+    for (const b of state.enemyBullets) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.x < -20 || b.x > W + 30 || b.y < -20 || b.y > H + 20) b.dead = true;
+      if (!b.dead) {
+        const hit = hitsPlayer(b.x, b.y, b.r);
+        if (hit) {
+          b.dead = true;
+          hurtPlayer(b.x, b.y);
+        }
+      }
+    }
+
+    const cockpit = playerCockpit();
+    for (const e of state.enemies) {
+      if (e.dead) continue;
+      if (dist(e.x, e.y, cockpit.x, cockpit.y) < e.r + cockpit.r) {
+        hurtPlayer(e.x, e.y);
+        if (e.kind === "scout" || e.kind === "red") damageEnemy(e, 99);
+      }
+    }
+    if (state.boss && state.boss.state === "fight") {
+      const b = state.boss;
+      const nose = bossPoint(b.x, b.y, -70, 0);
+      const heart = bossPoint(b.x, b.y, 8, 0);
+      const left = bossPoint(b.x, b.y, 16, -46);
+      const right = bossPoint(b.x, b.y, 16, 46);
+      const spots = [
+        [nose.x, nose.y, 28],
+        [heart.x, heart.y, 32],
+        [left.x, left.y, 26],
+        [right.x, right.y, 26],
+      ];
+      for (const [x, y, r] of spots) {
+        if (dist(x, y, cockpit.x, cockpit.y) < r + cockpit.r) hurtPlayer(x, y);
+      }
+    }
+
+    for (const m of state.medals) {
+      m.arm -= dt;
+      m.spin += dt * 6;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      m.vx *= 0.98;
+      m.vy = m.vy * 0.98 + 26 * dt;
+      if (m.x < 16) {
+        m.x = 16;
+        m.vx = Math.abs(m.vx);
+      } else if (m.x > W - 16) {
+        m.x = W - 16;
+        m.vx = -Math.abs(m.vx);
+      }
+      if (m.arm <= 0) {
+        const d = dist(m.x, m.y, p.x, p.y);
+        if (d < 120 && d > 0.01) {
+          m.x += ((p.x - m.x) / d) * 260 * dt;
+          m.y += ((p.y - m.y) / d) * 260 * dt;
+        }
+        if (d < 22) {
+          m.dead = true;
+          bumpMultiplier();
+          state.stats.medalsCollected += 1;
+          addScore(200, m.x, m.y);
+          state.loop = Math.min(1, state.loop + 0.04);
+          audio.medal();
+        }
+      }
+      if (m.y > H + 28) {
+        if (!m.dead) breakChain();
+        m.dead = true;
+      }
+    }
+
+    for (const w of state.pickups) {
+      w.arm -= dt;
+      w.y += (w.vy || 42) * dt;
+      w.x += Math.sin(state.anim * 4 + w.y * 0.01) * 16 * dt;
+      if (w.arm <= 0) {
+        const d = dist(w.x, w.y, p.x, p.y);
+        if (d < 240 && d > 0.01) {
+          w.x += ((p.x - w.x) / d) * 300 * dt;
+          w.y += ((p.y - w.y) / d) * 300 * dt;
+        }
+        if (d < 26) {
+          w.dead = true;
+          if (state.wingmen.length < 2) {
+            const slot = state.wingmen.some((wm) => wm.slot === -1) ? 1 : -1;
+            state.wingmen.push({ slot, x: p.x, y: p.y });
+            state.stats.wingmenCollected += 1;
+            audio.pickup();
+          } else {
+            addScore(2000, w.x, w.y);
+            audio.pickup();
+          }
+        }
+      }
+      if (w.y > H + 36) w.dead = true;
+    }
+
+    compact(state.enemies);
+    compact(state.bullets);
+    compact(state.enemyBullets);
+    compact(state.medals);
+    compact(state.pickups);
+  }
+
+  function compact(arr) {
+    let w = 0;
+    for (let i = 0; i < arr.length; i++) if (!arr[i].dead) arr[w++] = arr[i];
+    arr.length = w;
+  }
+
+  function start() {
+    reset();
+    state.phase = "play";
+    state.player.invuln = 1.35;
+    banner("STAGE 1  ·  SOLARA SEA", 2.2);
+    audio.fanfare();
+  }
+
+  function advance(seconds) {
+    audio.setQuiet(true);
+    const input = {
+      ax: 0,
+      ay: 0,
+      fire: false,
+      manual: false,
+      touch: null,
+      loop: false,
+      pause: false,
+      mute: false,
+      start: false,
+      firePressed: false,
+      fireReleased: false,
+    };
+    const steps = Math.max(0, Math.round(seconds * 60));
+    for (let i = 0; i < steps; i++) {
+      if (state.player) state.player.invuln = Math.max(state.player.invuln, 0.2);
+      update(1 / 60, input);
+    }
+    audio.setQuiet(false);
+  }
+
+  function playAgain() {
+    start();
+  }
+
+  function snapshot() {
+    const p = state.player;
+    return {
+      phase: state.phase,
+      paused: state.paused,
+      time: state.time,
+      score: state.score,
+      high: state.high,
+      lives: state.lives,
+      multiplier: state.multiplier,
+      medalChain: state.medalChain,
+      loopGauge: state.loop,
+      charge: state.charge,
+      fps: state.fps,
+      looping: !!(p && p.looping > 0),
+      invuln: p ? p.invuln : 0,
+      wingmen: state.wingmen.length,
+      player: p ? { x: p.x, y: p.y } : null,
+      bullets: state.bullets.length,
+      enemyBulletCount: state.enemyBullets.length,
+      enemyBullets: state.enemyBullets.map((b) => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy })),
+      world: state.world,
+      autoFire: !!state.autoFire,
+      enemies: state.enemies.map((e) => ({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, kind: e.kind, hp: e.hp, id: e.id })),
+      bulletSample: state.bullets[0] ? { vx: state.bullets[0].vx, vy: state.bullets[0].vy } : null,
+      medals: state.medals.map((m) => ({ x: m.x, y: m.y })),
+      pickups: state.pickups.map((w) => ({ x: w.x, y: w.y })),
+      boss: state.boss
+        ? {
+            x: state.boss.x,
+            y: state.boss.y,
+            coreHp: state.boss.coreHp,
+            coreMax: state.boss.coreMax,
+            state: state.boss.state,
+            turrets: state.boss.turrets.map((t) => ({ name: t.name, alive: t.alive, hp: t.hp })),
+          }
+        : null,
+      warningOn: state.warningOn,
+      stats: { ...state.stats },
+    };
+  }
+
+  reset();
+  state.phase = "title";
+
+  return { state, update, start, playAgain, snapshot, strikeBoss, advance };
+}

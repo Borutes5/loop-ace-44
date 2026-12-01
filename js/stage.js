@@ -1,0 +1,20 @@
+/** Scripted Stage 1. `y` is the horizontal lane on the portrait playfield. Boss arrives just after one minute. */
+export const WAVES = [
+  { t: 0.7, type: "v", y: 220, n: 5, speed: 150, hp: 2, fireT: 1.7, fireEvery: 1.35, amp: 0, score: 100 },
+  { t: 4.1, type: "lane", ys: [168, 372], n: 4, speed: 168, hp: 2, fireT: 1.25, fireEvery: 1.2, score: 100 },
+  { t: 7.6, type: "red", id: "red-1", y: 270, n: 6, speed: 96, hp: 1, fireT: 5.5, fireEvery: 1.15, score: 150 },
+  { t: 14.2, type: "gunboat", y: 458, hp: 22, score: 700 },
+  { t: 17.0, type: "v", y: 150, n: 5, speed: 172, hp: 2, fireT: 0.85, fireEvery: 1.15, amp: 12, score: 100 },
+  { t: 20.6, type: "bomber", y: 118, hp: 14, score: 900 },
+  { t: 24.2, type: "pincer", speed: 142, hp: 3, score: 120 },
+  { t: 28.6, type: "red", id: "red-2", y: 310, n: 6, speed: 128, hp: 2, fireT: 0.85, fireEvery: 1.05, score: 150 },
+  { t: 34.2, type: "gunboat", y: 92, hp: 22, score: 700 },
+  { t: 37.4, type: "lane", ys: [200, 270, 350], n: 3, speed: 188, hp: 2, fireT: 0.5, fireEvery: 1.05, score: 100 },
+  { t: 41.6, type: "bomber", y: 400, hp: 14, score: 900 },
+  { t: 45.2, type: "pincer", speed: 150, hp: 3, score: 120, n: 2 },
+  { t: 49.4, type: "v", y: 270, n: 5, speed: 168, hp: 3, fireT: 0.85, fireEvery: 1.25, amp: 14, score: 100 },
+  { t: 54.6, type: "gunboat", y: 478, hp: 24, score: 700 },
+  { t: 58.4, type: "bomber", y: 246, hp: 16, score: 900 },
+  { t: 62.0, type: "warning" },
+  { t: 65.2, type: "boss" },
+];
