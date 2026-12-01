@@ -18,7 +18,7 @@ Open [http://127.0.0.1:8742](http://127.0.0.1:8742). ES modules need a local ser
 | --- | --- | --- | --- |
 | Move | Arrow keys or WASD | Left stick or D-pad | Drag anywhere. The fighter sits about 55px above your thumb and follows 1:1 |
 | Fire | Z, J, or Space (hold for rapid twin shot) | A | Auto-fire is on for touch, so steering is enough |
-| Charge blast | Keep fire held until the gauge fills, then release | Hold A, then release | Hold CHARGE, then release |
+| Charge blast | Keep fire held until the gauge fills, then release | Hold A, then release | Fills on its own in about two seconds. Tap CHARGE when it says READY |
 | Loop | X, K, or Shift | B | LOOP |
 | Auto-fire | — | — | On by default. AUTO-FIRE toggles it |
 | Pause | P or Esc | Start or Select | — |

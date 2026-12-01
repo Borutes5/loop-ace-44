@@ -21,6 +21,7 @@ function blankEdges() {
     start: false,
     firePressed: false,
     fireReleased: false,
+    chargeTap: false,
   };
 }
 
@@ -145,6 +146,9 @@ export function createInput(canvas, unlock = () => {}) {
       else edges.fireReleased = true;
       btnFire = down;
     },
+    pulseCharge() {
+      edges.chargeTap = true;
+    },
     pulseLoop() {
       latches.loop = true;
     },
@@ -209,6 +213,8 @@ export function createInput(canvas, unlock = () => {}) {
         start: edges.start,
         firePressed: edges.firePressed,
         fireReleased: edges.fireReleased,
+        chargeTap: edges.chargeTap,
+        auto,
       };
       edges = blankEdges();
       return packet;

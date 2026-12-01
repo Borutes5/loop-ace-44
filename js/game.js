@@ -1,7 +1,9 @@
-import { H, W, bossPoint, clamp, dist, angDiff, mulberry32, HISCORE_KEY } from "./config.js";
+import { H, W, VERSION, bossPoint, clamp, dist, angDiff, mulberry32, HISCORE_KEY } from "./config.js";
 import { WAVES } from "./stage.js";
 
 const CHARGE_TIME = 1.12;
+const AUTO_CHARGE_TIME = 2.2;
+const CHARGE_READY = 0.999;
 const LOOP_TIME = 1.2;
 const PLAYER_SPEED = 312;
 
@@ -907,12 +909,20 @@ export function createGame(audio) {
 
     if (state.loop < 1 && p.looping <= 0) state.loop = Math.min(1, state.loop + dt * 0.085);
 
-    const charging = input.manual && p.looping <= 0;
-    if (charging) {
+    const manualCharging = input.manual && p.looping <= 0;
+    const autoCharging = !!input.auto && !input.manual && p.looping <= 0 && state.charge < 1;
+    if (manualCharging) {
       state.charge = Math.min(1, state.charge + dt / CHARGE_TIME);
       audio.charge(state.charge);
-    } else if (state.charge > 0 && !input.fireReleased) {
+    } else if (autoCharging) {
+      const prevCharge = state.charge;
+      state.charge = Math.min(1, state.charge + dt / AUTO_CHARGE_TIME);
+      if (state.charge < 1) audio.charge(state.charge);
+      else if (prevCharge < 1) audio.chargeStop();
+    } else if (input.manual && state.charge > 0 && !input.fireReleased) {
       audio.charge(state.charge);
+    } else if (!input.manual && p.looping > 0) {
+      audio.chargeStop();
     }
     if (p.looping <= 0) {
       const trigger = input.firePressed || (input.fire && p.cooldown <= 0);
@@ -922,7 +932,11 @@ export function createGame(audio) {
     } else {
       p.cooldown = 0;
     }
-    if (input.fireReleased) {
+    if (input.chargeTap && state.charge >= CHARGE_READY && p.looping <= 0) {
+      fireCharge();
+      state.charge = 0;
+      audio.chargeStop();
+    } else if (input.fireReleased) {
       if (state.charge >= 0.92 && p.looping <= 0) fireCharge();
       state.charge = 0;
       audio.chargeStop();
@@ -1156,6 +1170,8 @@ export function createGame(audio) {
       ay: 0,
       fire: false,
       manual: false,
+      auto: false,
+      chargeTap: false,
       touch: null,
       loop: false,
       pause: false,
@@ -1189,6 +1205,8 @@ export function createGame(audio) {
       medalChain: state.medalChain,
       loopGauge: state.loop,
       charge: state.charge,
+      version: VERSION,
+      liveCharge: state.bullets.some((b) => b.kind === "charge" && b.pierce && !b.dead),
       fps: state.fps,
       looping: !!(p && p.looping > 0),
       invuln: p ? p.invuln : 0,

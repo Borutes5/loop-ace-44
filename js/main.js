@@ -31,35 +31,49 @@ btnMute.addEventListener("click", () => {
   game.state.muted = audio.toggleMute();
 });
 
-function bindHold(button, onDown, onUp) {
-  const ids = new Set();
-  button.addEventListener("pointerdown", (e) => {
-    unlock();
-    e.preventDefault();
-    button.setPointerCapture(e.pointerId);
-    ids.add(e.pointerId);
-    onDown();
-  });
-  const finish = (e) => {
-    if (!ids.has(e.pointerId)) return;
-    ids.delete(e.pointerId);
-    if (ids.size === 0) onUp();
-  };
-  button.addEventListener("pointerup", finish);
-  button.addEventListener("pointercancel", finish);
-}
+const fireLabel = btnFire.querySelector("span");
+const firePointers = new Set();
 
-bindHold(
-  btnFire,
-  () => {
-    input.setFireHeld(true);
-    btnFire.classList.add("is-held");
-  },
-  () => {
+btnFire.addEventListener("pointerdown", (e) => {
+  unlock();
+  e.preventDefault();
+  try { btnFire.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
+  if (input.auto) {
+    input.pulseCharge();
+    return;
+  }
+  firePointers.add(e.pointerId);
+  input.setFireHeld(true);
+  btnFire.classList.add("is-held");
+});
+
+function releaseFire(e) {
+  if (!firePointers.has(e.pointerId)) return;
+  firePointers.delete(e.pointerId);
+  if (firePointers.size === 0) {
     input.setFireHeld(false);
     btnFire.classList.remove("is-held");
-  },
-);
+  }
+}
+
+btnFire.addEventListener("pointerup", releaseFire);
+btnFire.addEventListener("pointercancel", releaseFire);
+
+function paintFireButton() {
+  const charge = game.state.charge;
+  const auto = input.auto;
+  const playing = game.state.phase === "play" && !game.state.paused && game.state.deathTimer <= 0;
+  const ready = auto && playing && charge >= 0.999;
+  const charging = auto && playing && charge > 0.001 && charge < 0.999;
+  btnFire.style.setProperty("--charge", charge.toFixed(4));
+  btnFire.classList.toggle("is-charging", charging);
+  btnFire.classList.toggle("is-ready", ready);
+  btnFire.setAttribute("aria-pressed", String(ready));
+  if (ready) fireLabel.textContent = "READY";
+  else if (charging) fireLabel.textContent = "CHARGING";
+  else if (auto) fireLabel.textContent = "AUTO";
+  else fireLabel.textContent = "HOLD";
+}
 
 btnLoop.addEventListener("pointerdown", (e) => {
   unlock();
@@ -100,6 +114,7 @@ function stripped(packet) {
     start: false,
     firePressed: false,
     fireReleased: false,
+    chargeTap: false,
   };
 }
 
@@ -140,6 +155,7 @@ function frame(now) {
   btnAuto.textContent = input.auto ? "AUTO ON" : "AUTO-FIRE";
   btnMute.textContent = muted ? "MUTED" : "SOUND";
   btnMute.setAttribute("aria-pressed", String(muted));
+  paintFireButton();
   stage.dataset.phase = phase;
   if (game.state.boss) stage.dataset.boss = game.state.boss.state;
   else delete stage.dataset.boss;
