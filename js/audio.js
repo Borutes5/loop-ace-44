@@ -1,8 +1,14 @@
 /** Procedural Web Audio. Context is created on the first gesture (iOS-safe). */
+import { MUTE_KEY } from "./config.js";
+
+function readMuted() {
+  try { return localStorage.getItem(MUTE_KEY) === "1"; } catch { return false; }
+}
+
 export function createAudio() {
   let ctx = null;
   let master = null;
-  let muted = false;
+  let muted = readMuted();
   let quiet = false;
   let charge = null;
   const voices = [];
@@ -13,7 +19,7 @@ export function createAudio() {
     if (!AC) return;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = 0.42;
+    master.gain.value = muted ? 0 : 0.34;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16;
     comp.knee.value = 8;
@@ -64,15 +70,23 @@ export function createAudio() {
     return { g, t };
   }
 
-  function tone({ freq, freq2, dur, type = "square", gain = 0.12, delay = 0 }) {
+  function jitter(freq, amount) {
+    if (!amount) return freq;
+    return freq * (1 + (Math.random() * 2 - 1) * amount);
+  }
+
+  function tone({ freq, freq2, dur, type = "square", gain = 0.08, delay = 0, vary = 0.035 }) {
     if (!ctx || muted || quiet) return;
     try {
-      const { g, t } = envGain(gain, dur);
+      const wobble = jitter(1, vary);
+      const f1 = Math.max(28, freq * wobble);
+      const f2 = freq2 ? Math.max(28, freq2 * wobble) : 0;
+      const { g, t } = envGain(Math.min(0.16, gain), dur);
       const start = t + delay;
       const o = ctx.createOscillator();
       o.type = type;
-      o.frequency.setValueAtTime(freq, start);
-      if (freq2) o.frequency.exponentialRampToValueAtTime(Math.max(28, freq2), start + dur);
+      o.frequency.setValueAtTime(f1, start);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, start + dur);
       o.connect(g);
       o.start(start);
       const end = start + dur + 0.02;
@@ -115,16 +129,28 @@ export function createAudio() {
       return muted;
     },
     toggleMute() {
-      muted = !muted;
-      if (master) master.gain.value = muted ? 0 : 0.42;
+      return this.setMuted(!muted);
+    },
+    setMuted(value) {
+      muted = !!value;
+      if (master) master.gain.value = muted ? 0 : 0.34;
+      try { localStorage.setItem(MUTE_KEY, muted ? "1" : "0"); } catch { /* private mode */ }
+      if (muted) this.chargeStop();
       return muted;
     },
     setQuiet(value) {
       quiet = !!value;
       if (quiet) this.chargeStop();
     },
-    shoot() {
-      tone({ freq: 880, freq2: 520, dur: 0.045, type: "square", gain: 0.055 });
+    shoot(level = 1) {
+      const base = level >= 3 ? 760 : level === 2 ? 820 : 920;
+      tone({ freq: base, freq2: base * 0.62, dur: 0.04, type: "square", gain: 0.045, vary: 0.05 });
+      if (level > 1) {
+        tone({ freq: base * 1.35, freq2: base, dur: 0.03, type: "triangle", gain: 0.02, vary: 0.04 });
+      }
+    },
+    hitTick() {
+      tone({ freq: 1480, freq2: 420, dur: 0.035, type: "square", gain: 0.03, vary: 0.08 });
     },
     charge(level) {
       if (!ctx || quiet) return;
@@ -166,21 +192,42 @@ export function createAudio() {
       tone({ freq: 220, freq2: 55, dur: 0.32, type: "sawtooth", gain: 0.14 });
     },
     explode() {
-      noise({ dur: 0.22, gain: 0.22, freq: 480 });
-      tone({ freq: 160, freq2: 48, dur: 0.18, type: "triangle", gain: 0.08 });
+      this.explodeSmall();
     },
-    medal() {
-      tone({ freq: 880, dur: 0.06, type: "square", gain: 0.06 });
-      tone({ freq: 1320, dur: 0.09, type: "square", gain: 0.05, delay: 0.05 });
+    explodeSmall() {
+      noise({ dur: 0.16, gain: 0.12, freq: 620 });
+      tone({ freq: 210, freq2: 70, dur: 0.14, type: "triangle", gain: 0.05, vary: 0.06 });
+    },
+    explodeHeavy() {
+      noise({ dur: 0.32, gain: 0.16, freq: 240, type: "lowpass" });
+      tone({ freq: 140, freq2: 36, dur: 0.28, type: "sawtooth", gain: 0.07, vary: 0.04 });
+      tone({ freq: 320, freq2: 90, dur: 0.12, type: "square", gain: 0.03, delay: 0.02, vary: 0.05 });
+    },
+    medal(mult = 1) {
+      const root = ({ 1: 660, 2: 880, 4: 1174, 8: 1568 })[mult] || 880;
+      tone({ freq: root, dur: 0.07, type: "square", gain: 0.045, vary: 0.01 });
+      tone({ freq: root * 1.5, dur: 0.09, type: "triangle", gain: 0.03, delay: 0.05, vary: 0.01 });
     },
     pickup() {
-      tone({ freq: 523, dur: 0.07, type: "square", gain: 0.06 });
-      tone({ freq: 659, dur: 0.07, type: "square", gain: 0.06, delay: 0.07 });
-      tone({ freq: 784, dur: 0.12, type: "square", gain: 0.06, delay: 0.14 });
+      this.wingman();
+    },
+    wingman() {
+      tone({ freq: 523, dur: 0.07, type: "square", gain: 0.05, vary: 0.015 });
+      tone({ freq: 659, dur: 0.07, type: "square", gain: 0.045, delay: 0.07, vary: 0.015 });
+      tone({ freq: 784, dur: 0.12, type: "triangle", gain: 0.04, delay: 0.14, vary: 0.015 });
+    },
+    spread() {
+      tone({ freq: 494, dur: 0.06, type: "square", gain: 0.045, vary: 0.02 });
+      tone({ freq: 740, dur: 0.08, type: "square", gain: 0.04, delay: 0.06, vary: 0.02 });
+      tone({ freq: 988, dur: 0.1, type: "triangle", gain: 0.035, delay: 0.12, vary: 0.02 });
+    },
+    ready() {
+      tone({ freq: 1046, dur: 0.05, type: "sine", gain: 0.03, vary: 0 });
+      tone({ freq: 1568, dur: 0.08, type: "sine", gain: 0.025, delay: 0.05, vary: 0 });
     },
     loop() {
-      noise({ dur: 0.42, gain: 0.16, freq: 1400 });
-      tone({ freq: 180, freq2: 880, dur: 0.48, type: "sawtooth", gain: 0.06 });
+      noise({ dur: 0.36, gain: 0.1, freq: 1600 });
+      tone({ freq: 160, freq2: 920, dur: 0.42, type: "sawtooth", gain: 0.045, vary: 0.02 });
     },
     siren() {
       for (let i = 0; i < 4; i++) {
@@ -194,17 +241,22 @@ export function createAudio() {
       }
     },
     bossBoom() {
-      noise({ dur: 0.45, gain: 0.34, freq: 140, type: "lowpass" });
-      tone({ freq: 70, freq2: 32, dur: 0.48, type: "sine", gain: 0.2 });
+      noise({ dur: 0.4, gain: 0.18, freq: 120, type: "lowpass" });
+      tone({ freq: 64, freq2: 30, dur: 0.42, type: "sine", gain: 0.09, vary: 0.02 });
     },
     hit() {
-      noise({ dur: 0.14, gain: 0.22, freq: 220, type: "lowpass" });
-      tone({ freq: 110, freq2: 50, dur: 0.14, type: "square", gain: 0.08 });
+      noise({ dur: 0.12, gain: 0.12, freq: 200, type: "lowpass" });
+      tone({ freq: 110, freq2: 48, dur: 0.12, type: "square", gain: 0.05, vary: 0.04 });
     },
     fanfare() {
-      const notes = [523, 659, 784, 1046];
-      notes.forEach((freq, i) => {
-        tone({ freq, dur: 0.16, type: "square", gain: 0.06, delay: i * 0.11 });
+      [523, 659, 784, 1046].forEach((freq, i) => {
+        tone({ freq, dur: 0.14, type: "square", gain: 0.04, delay: i * 0.1, vary: 0.01 });
+      });
+    },
+    stageClear() {
+      [523, 659, 784, 1046, 1318].forEach((freq, i) => {
+        tone({ freq, dur: 0.18, type: "triangle", gain: 0.045, delay: i * 0.12, vary: 0 });
+        tone({ freq: freq / 2, dur: 0.2, type: "sine", gain: 0.02, delay: i * 0.12, vary: 0 });
       });
     },
   };

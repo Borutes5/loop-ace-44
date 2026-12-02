@@ -319,7 +319,10 @@ test("charged loop starts full, blocks until recharged, and the button is center
   await page.waitForFunction(() => window.__ACE && window.__ACE.snapshot().phase === "title");
   expect(await page.locator("#btn-fire").count()).toBe(0);
   const version = await page.evaluate(() => window.__ACE.snapshot().version);
-  expect(version).toBe("v0.3");
+  expect(version).toBe("v0.4");
+  expect(await page.title()).toBe("Loop Ace '44");
+  expect(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute("content")).toBe("Loop Ace '44");
+  await expect(page.locator("#btn-mute")).toBeVisible();
 
   await page.keyboard.press("Space");
   await page.waitForFunction(() => {

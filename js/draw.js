@@ -383,6 +383,22 @@ function drawBoss(ctx, boss, anim) {
   ctx.beginPath();
   ctx.arc(12, 0, 6, 0, Math.PI * 2);
   ctx.fill();
+  if (boss.coreFlash > 0) {
+    ctx.globalAlpha = Math.min(1, boss.coreFlash * 10);
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(12, 0, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  if (boss.telegraph > 0) {
+    const u = 1 - boss.telegraph / 0.62;
+    ctx.strokeStyle = `rgba(255, 210, 140, ${0.35 + u * 0.6})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(12, 0, 16 + u * 18, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.restore();
 
   for (const t of boss.turrets) {
@@ -424,6 +440,15 @@ function drawBoss(ctx, boss, anim) {
       ctx.fillRect(2, -2.6, 18, 5.2);
       ctx.fillStyle = hot ? "#ffe0b8" : "#f7fbff";
       ctx.fillRect(3, -1.6, 16, 3.2);
+      if (t.flash > 0) {
+        ctx.rotate(-t.aim);
+        ctx.globalAlpha = Math.min(1, t.flash * 10);
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
     }
     ctx.restore();
   }
@@ -465,7 +490,8 @@ function drawMedal(ctx, m) {
 }
 
 function drawPickup(ctx, w, anim) {
-  const pulse = 1 + Math.sin(anim * 7) * 0.11;
+  const spread = w.kind === "S";
+  const pulse = 1 + Math.sin(anim * (spread ? 9 : 7)) * 0.11;
   ctx.save();
   ctx.translate(w.x, w.y);
   ctx.scale(pulse, pulse);
@@ -473,30 +499,42 @@ function drawPickup(ctx, w, anim) {
   ctx.beginPath();
   ctx.ellipse(1, 14, 12, 3.4, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "rgba(170, 245, 255, 0.32)";
+  ctx.fillStyle = spread ? "rgba(80, 190, 255, 0.38)" : "rgba(170, 245, 255, 0.32)";
   ctx.beginPath();
   ctx.arc(0, 0, 22, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = "rgba(236, 255, 255, 0.92)";
+  ctx.strokeStyle = spread ? "rgba(120, 210, 255, 0.95)" : "rgba(236, 255, 255, 0.92)";
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(0, 0, 17, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = "#07141c";
-  ctx.strokeStyle = "#05080c";
+  ctx.fillStyle = spread ? "#062033" : "#07141c";
+  ctx.strokeStyle = spread ? "#041018" : "#05080c";
   ctx.lineWidth = 3.5;
   ctx.beginPath();
   ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  ctx.strokeStyle = "#f4feff";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = spread ? "#7ad7ff" : "#f4feff";
+  ctx.lineWidth = spread ? 2.4 : 2;
   ctx.stroke();
-  label(ctx, "W", -7, -8, 16, "#ffffff");
+  label(ctx, spread ? "S" : "W", -7, -8, 16, spread ? "#d7f4ff" : "#ffffff");
   ctx.restore();
 }
 
 function drawBulletP(ctx, b) {
+  if (b.kind !== "charge") {
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(Math.atan2(b.vx, -b.vy));
+    const wide = b.dmg > 1;
+    ctx.fillStyle = "rgba(255, 214, 60, 0.55)";
+    ctx.fillRect(wide ? -3.2 : -2.2, 0, wide ? 6.4 : 4.4, 14);
+    ctx.fillStyle = "#fff6c2";
+    ctx.fillRect(-1.2, 1, 2.4, 7);
+    ctx.restore();
+    return;
+  }
   const vertical = Math.abs(b.vy) >= Math.abs(b.vx);
   if (b.kind === "charge") {
     const len = b.len || 48;
@@ -571,18 +609,23 @@ function drawBulletE(ctx, b) {
 
 function drawExplosion(ctx, ex) {
   const p = ex.t / ex.life;
-  const rad = ex.size * (0.35 + p);
+  const rad = ex.size * (0.28 + p * 1.15);
   ctx.save();
-  ctx.globalAlpha = 1 - p;
-  ctx.fillStyle = p < 0.25 ? "#fff6d4" : p < 0.55 ? "#ffb03a" : "#e23a24";
+  ctx.globalAlpha = (1 - p) * 0.45;
+  ctx.fillStyle = ex.heavy ? "rgba(70, 66, 62, 0.9)" : "rgba(90, 70, 60, 0.55)";
   ctx.beginPath();
-  ctx.arc(ex.x, ex.y, rad, 0, Math.PI * 2);
+  ctx.arc(ex.x, ex.y + 3, rad * 0.9, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 2;
+  ctx.globalAlpha = 1 - p;
+  ctx.strokeStyle = p < 0.35 ? "#fff6d4" : "#ffb03a";
+  ctx.lineWidth = ex.heavy ? 3.2 : 2;
   ctx.beginPath();
-  ctx.arc(ex.x, ex.y, rad * 1.25, 0, Math.PI * 2);
+  ctx.arc(ex.x, ex.y, rad * 1.2, 0, Math.PI * 2);
   ctx.stroke();
+  ctx.fillStyle = p < 0.18 ? "#fffef6" : p < 0.5 ? "#ffb03a" : "#e23a24";
+  ctx.beginPath();
+  ctx.arc(ex.x, ex.y, Math.max(2, rad * 0.42), 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -698,6 +741,13 @@ function drawBars(ctx, state) {
   const ready = state.loop >= 0.999;
   label(ctx, "LOOP", x, y, 11, ready ? "#fff1c4" : "#d7f6ff");
   bar(ctx, x + 48, y + 1, 120, 12, state.loop, ready ? "#fff6d0" : "#3ec2ff");
+  if (ready) {
+    const pulse = 0.35 + Math.sin(state.anim * 8) * 0.35;
+    ctx.strokeStyle = `rgba(255, 236, 170, ${pulse})`;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 46, y - 1, 124, 16);
+  }
+  label(ctx, `S${state.weapon || 1}`, x + 178, y, 12, (state.weapon || 1) > 1 ? "#9ee7ff" : "#9fd0e2");
 }
 
 function bar(ctx, x, y, w, h, t, color) {
@@ -791,7 +841,7 @@ function drawTitle(ctx, state) {
   drawTwinBoom(ctx, -1, p.prop + 0.4, PAL.wing, false);
   ctx.restore();
 
-  label(ctx, "LOOP ACE '44", W / 2, 120, 36, "#f6fbff", "center");
+  label(ctx, "Loop Ace '44", W / 2, 120, 34, "#f6fbff", "center");
   label(ctx, "SOLARA SEA PATROL", W / 2, 168, 14, "#ffd56a", "center");
   label(ctx, "STAGE 1", W / 2, 192, 13, "#9fd0e2", "center");
   label(ctx, VERSION, W / 2, 214, 12, "#7f9eac", "center");
@@ -871,6 +921,18 @@ export function render(ctx, state) {
     }
     const p = state.player;
     const blink = p.invuln > 0 && p.looping <= 0 && Math.floor(state.anim * 16) % 2 === 0;
+    if (p && p.looping > 0 && state.trail) {
+      for (let i = 0; i < state.trail.length; i++) {
+        const g = state.trail[i];
+        ctx.save();
+        ctx.globalAlpha = 0.08 + (i / state.trail.length) * 0.22;
+        ctx.translate(g.x, g.y);
+        ctx.rotate(-Math.PI / 2);
+        ctx.scale(1.02, 1.02);
+        drawTwinBoom(ctx, bankFrame(p.bank), p.prop, PAL.player, false);
+        ctx.restore();
+      }
+    }
     if (p && state.lives > 0 && !blink) {
       const frame = bankFrame(p.bank);
       ctx.save();
@@ -906,6 +968,15 @@ export function render(ctx, state) {
       drawTwinBoom(ctx, bankFrame(p.bank), p.prop + w.slot, PAL.wing, false);
       ctx.restore();
     }
+    for (const m of state.muzzles || []) {
+      const a = 1 - m.t / m.life;
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.fillStyle = "#fff6c8";
+      ctx.fillRect(m.x - 2, m.y - 12, 4, 12);
+      ctx.fillStyle = "#ffe14a";
+      ctx.fillRect(m.x - 5, m.y - 6, 10, 5);
+      ctx.globalAlpha = 1;
+    }
     for (const b of state.enemyBullets) drawBulletE(ctx, b);
     for (const b of state.bullets) drawBulletP(ctx, b);
     for (const ex of state.explosions) drawExplosion(ctx, ex);
@@ -913,7 +984,11 @@ export function render(ctx, state) {
       const a = 1 - part.t / part.life;
       ctx.globalAlpha = Math.max(0, a);
       ctx.fillStyle = part.color;
-      ctx.fillRect(part.x, part.y, part.size, part.size);
+      if (part.smoke) {
+        ctx.beginPath();
+        ctx.arc(part.x, part.y, part.size, 0, Math.PI * 2);
+        ctx.fill();
+      } else ctx.fillRect(part.x, part.y, part.size, part.size);
       ctx.globalAlpha = 1;
     }
     for (const s of state.shockwaves) {
@@ -933,13 +1008,18 @@ export function render(ctx, state) {
     }
     for (const pop of state.popups) {
       ctx.globalAlpha = Math.max(0, pop.t / pop.max);
-      label(ctx, pop.text, pop.x, pop.y - (1 - pop.t / pop.max) * 16, 12, "#ffe7a0");
+      label(ctx, pop.text, pop.x, pop.y - (1 - pop.t / pop.max) * 16, 12, pop.color || "#ffe7a0");
       ctx.globalAlpha = 1;
     }
   }
 
   if (state.flash > 0) {
-    ctx.fillStyle = `rgba(255,80,60,${state.flash})`;
+    const alpha = Math.min(0.72, state.flash);
+    const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.28, W / 2, H / 2, H * 0.62);
+    g.addColorStop(0, "rgba(255, 40, 30, 0)");
+    g.addColorStop(0.72, `rgba(180, 16, 12, ${alpha * 0.15})`);
+    g.addColorStop(1, `rgba(255, 24, 16, ${alpha})`);
+    ctx.fillStyle = g;
     ctx.fillRect(-20, -20, W + 40, H + 40);
   }
   ctx.restore();

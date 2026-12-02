@@ -68,6 +68,22 @@ export function createGame(audio) {
   const rand = mulberry32(0xace1944);
   const scenery = makeScenery(rand);
   let uid = 1;
+  const pools = {
+    bullet: [],
+    enemyBullet: [],
+    particle: [],
+    explosion: [],
+    muzzle: [],
+    popup: [],
+  };
+
+  function take(pool) {
+    return pool.pop() || {};
+  }
+
+  function recycle(pool, obj) {
+    if (pool.length < 280) pool.push(obj);
+  }
 
   const state = {
     phase: "title",
@@ -82,6 +98,9 @@ export function createGame(audio) {
     medalChain: 0,
     maxMultiplier: 1,
     loop: 1,
+    weapon: 1,
+    hitStop: 0,
+    hitTick: 0,
     player: null,
     wingmen: [],
     bullets: [],
@@ -93,6 +112,8 @@ export function createGame(audio) {
     shockwaves: [],
     explosions: [],
     popups: [],
+    muzzles: [],
+    trail: [],
     groups: {},
     boss: null,
     warningOn: false,
@@ -129,6 +150,15 @@ export function createGame(audio) {
     state.medalChain = 0;
     state.maxMultiplier = 1;
     state.loop = 1;
+    state.weapon = 1;
+    state.hitStop = 0;
+    state.hitTick = 0;
+    releaseAll(state.bullets, pools.bullet);
+    releaseAll(state.enemyBullets, pools.enemyBullet);
+    releaseAll(state.particles, pools.particle);
+    releaseAll(state.explosions, pools.explosion);
+    releaseAll(state.muzzles, pools.muzzle);
+    releaseAll(state.popups, pools.popup);
     state.player = {
       x: W / 2,
       y: H - 190,
@@ -151,6 +181,8 @@ export function createGame(audio) {
     state.shockwaves = [];
     state.explosions = [];
     state.popups = [];
+    state.muzzles = [];
+    state.trail = [];
     state.groups = {};
     state.boss = null;
     state.warningOn = false;
@@ -170,6 +202,32 @@ export function createGame(audio) {
     }
   }
 
+  function releaseAll(arr, pool) {
+    if (!arr) return;
+    for (let i = 0; i < arr.length; i++) recycle(pool, arr[i]);
+    arr.length = 0;
+  }
+
+  function popup(x, y, text, color = "#ffe7a0") {
+    const pop = take(pools.popup);
+    pop.x = x;
+    pop.y = y;
+    pop.text = text;
+    pop.t = 0.75;
+    pop.max = 0.75;
+    pop.color = color;
+    state.popups.push(pop);
+    if (state.popups.length > 12) recycle(pools.popup, state.popups.shift());
+  }
+
+  function hitStop(ms) {
+    state.hitStop = Math.max(state.hitStop, ms / 1000);
+  }
+
+  function shake(amount) {
+    state.shake = Math.max(state.shake, amount);
+  }
+
   function banner(text, dur = 1.5) {
     state.banner = { text, t: dur, max: dur };
   }
@@ -178,10 +236,7 @@ export function createGame(audio) {
     const pts = Math.round(base * state.multiplier);
     state.score += pts;
     noteHigh();
-    if (x != null) {
-      state.popups.push({ x, y, text: String(pts), t: 0.7, max: 0.7 });
-      if (state.popups.length > 10) state.popups.shift();
-    }
+    if (x != null) popup(x, y, String(pts));
     return pts;
   }
 
@@ -190,6 +245,8 @@ export function createGame(audio) {
     const steps = [1, 2, 4, 8];
     state.multiplier = steps[Math.min(3, state.medalChain)];
     if (state.multiplier > state.maxMultiplier) state.maxMultiplier = state.multiplier;
+    if (state.player) popup(state.player.x, state.player.y - 34, `${state.multiplier}x`, "#ffd56a");
+    audio.medal(state.multiplier);
   }
 
   function breakChain() {
@@ -201,30 +258,66 @@ export function createGame(audio) {
     }
   }
 
+  function puff(x, y, vx, vy, life, size, color, smoke = false) {
+    if (state.particles.length > 140) {
+      recycle(pools.particle, state.particles.shift());
+    }
+    const part = take(pools.particle);
+    part.x = x;
+    part.y = y;
+    part.vx = vx;
+    part.vy = vy;
+    part.t = 0;
+    part.life = life;
+    part.size = size;
+    part.color = color;
+    part.smoke = smoke;
+    state.particles.push(part);
+  }
+
   function boom(x, y, size, heavy = false) {
-    state.explosions.push({ x, y, t: 0, life: heavy ? 0.55 : 0.38, size });
-    const n = heavy ? 14 : 8;
+    const ex = take(pools.explosion);
+    ex.x = x;
+    ex.y = y;
+    ex.t = 0;
+    ex.life = heavy ? 0.58 : 0.36;
+    ex.size = size;
+    ex.heavy = heavy;
+    state.explosions.push(ex);
+    const n = heavy ? 12 : 6;
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + Math.random() * 0.2;
-      const sp = 40 + Math.random() * (heavy ? 180 : 110);
-      state.particles.push({
+      const a = (i / n) * Math.PI * 2;
+      const sp = 40 + Math.random() * (heavy ? 160 : 90);
+      puff(
         x,
         y,
-        vx: Math.cos(a) * sp,
-        vy: Math.sin(a) * sp,
-        t: 0,
-        life: 0.28 + Math.random() * 0.28,
-        size: 1.5 + Math.random() * 2.2,
-        color: Math.random() > 0.4 ? "#ffd56a" : "#ff5a32",
-      });
+        Math.cos(a) * sp,
+        Math.sin(a) * sp,
+        0.26 + Math.random() * 0.22,
+        1.4 + Math.random() * 2,
+        Math.random() > 0.45 ? "#ffd56a" : "#ff5a32",
+      );
     }
-    if (state.particles.length > 120) state.particles.splice(0, state.particles.length - 120);
-    state.shake = Math.max(state.shake, heavy ? 7 : 3.5);
+    if (heavy) {
+      for (let i = 0; i < 5; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 20 + Math.random() * 50;
+        puff(x, y, Math.cos(a) * sp, Math.sin(a) * sp - 18, 0.5, 3 + Math.random() * 3, "rgba(90,86,82,0.9)", true);
+      }
+    }
+    shake(heavy ? 8 : 2.4);
   }
 
   function eBullet(x, y, vx, vy, r = 4.2) {
     if (state.enemyBullets.length > 96) return;
-    state.enemyBullets.push({ x, y, vx, vy, r, dead: false });
+    const b = take(pools.enemyBullet);
+    b.x = x;
+    b.y = y;
+    b.vx = vx;
+    b.vy = vy;
+    b.r = r;
+    b.dead = false;
+    state.enemyBullets.push(b);
   }
 
   function spawnEnemy(spec) {
@@ -255,7 +348,16 @@ export function createGame(audio) {
       const mid = (n - 1) / 2;
       const group = wave.type === "red" ? wave.id : null;
       if (group) {
-        state.groups[group] = { kind: "red", total: n, left: n, killed: 0, done: false, lastX: wave.y, lastY: 80 };
+        state.groups[group] = {
+          kind: "red",
+          total: n,
+          left: n,
+          killed: 0,
+          done: false,
+          lastX: wave.y,
+          lastY: 80,
+          spread: !!wave.spread,
+        };
         banner("RED BONUS SQUADRON", 1.6);
       }
       for (let i = 0; i < n; i++) {
@@ -327,6 +429,7 @@ export function createGame(audio) {
         freq: 1,
         pattern: "boat",
         turret: Math.PI / 2,
+        spread: !!wave.spread,
       });
       return;
     }
@@ -349,6 +452,7 @@ export function createGame(audio) {
         amp: 18,
         freq: 1.1,
         pattern: "plane",
+        spread: !!wave.spread,
       });
       return;
     }
@@ -401,7 +505,7 @@ export function createGame(audio) {
     state.warningOn = true;
     for (const e of state.enemies) boom(e.x, e.y, 10, false);
     state.enemies = [];
-    state.enemyBullets = [];
+    releaseAll(state.enemyBullets, pools.enemyBullet);
     state.boss = {
       x: W / 2,
       y: -170,
@@ -438,28 +542,82 @@ export function createGame(audio) {
     }
   }
 
+  function shootFrom(x, y, ang, dmg) {
+    if (state.bullets.length >= 160) return;
+    const speed = 980;
+    const b = take(pools.bullet);
+    b.x = x;
+    b.y = y;
+    b.px = x;
+    b.py = y;
+    b.vx = Math.sin(ang) * speed;
+    b.vy = -Math.cos(ang) * speed;
+    b.r = dmg > 1 ? 4.2 : 3.4;
+    b.dmg = dmg;
+    b.pierce = false;
+    b.kind = "twin";
+    b.life = 1.2;
+    b.dead = false;
+    b.hits = null;
+    state.bullets.push(b);
+    if (state.muzzles.length < 24) {
+      const m = take(pools.muzzle);
+      m.x = x;
+      m.y = y - 8;
+      m.t = 0;
+      m.life = 0.045;
+      state.muzzles.push(m);
+    }
+  }
+
   function fireTwin() {
     const p = state.player;
-    const origins = [
-      [p.x - 11, p.y - 22],
-      [p.x + 11, p.y - 22],
-    ];
-    for (const w of state.wingmen) origins.push([w.x, w.y - 16]);
-    for (const [x, y] of origins) {
-      state.bullets.push({
-        x, y, px: x, py: y, vx: 0, vy: -980, r: 3.4, dmg: 1,
-        pierce: false, kind: "twin", life: 1.2, dead: false, hits: null,
-      });
+    const level = state.weapon || 1;
+    if (level <= 1) {
+      shootFrom(p.x - 11, p.y - 22, 0, 1);
+      shootFrom(p.x + 11, p.y - 22, 0, 1);
+    } else {
+      const angles = level === 2 ? [-0.18, 0, 0.18] : [-0.32, -0.16, 0, 0.16, 0.32];
+      for (const ang of angles) shootFrom(p.x, p.y - 24, ang, level === 3 && ang === 0 ? 2 : 1);
     }
+    for (const w of state.wingmen) shootFrom(w.x, w.y - 16, 0, 1);
     state.stats.shots += 1;
-    audio.shoot();
+    audio.shoot(level);
     p.cooldown = 0.085;
   }
 
   function boostLoop(amount) {
     const p = state.player;
     if (!p || p.looping > 0 || state.phase !== "play" || state.paused) return;
+    const prev = state.loop;
     state.loop = Math.min(1, state.loop + amount);
+    if (prev < LOOP_READY && state.loop >= LOOP_READY) audio.ready();
+  }
+
+  function spawnS(x, y) {
+    state.pickups.push({
+      kind: "S",
+      x: clamp(x, 36, W - 36),
+      y: clamp(y, 40, H - 80),
+      vx: 0,
+      vy: 42,
+      arm: 0.12,
+      dead: false,
+    });
+    banner("SPREAD", 1.1);
+    popup(x, y - 16, "S", "#9ee7ff");
+  }
+
+  function grantSpread(x, y) {
+    if (state.weapon >= 3) {
+      addScore(1500, x, y);
+      boostLoop(0.2);
+      popup(x, y - 20, "S MAX", "#9ee7ff");
+    } else {
+      state.weapon += 1;
+      popup(x, y - 20, `S${state.weapon}`, "#9ee7ff");
+    }
+    audio.spread();
   }
 
   function dropMedals(x, y, n) {
@@ -487,17 +645,23 @@ export function createGame(audio) {
       dead: false,
     });
     banner("WINGMAN", 1.2);
+    popup(x, y - 16, "W", "#e9fbff");
   }
 
   function onKill(e) {
     if (e.retired) return;
     e.retired = true;
     e.dead = true;
+    const heavy = e.kind === "gunboat" || e.kind === "bomber";
     addScore(e.score, e.x, e.y);
-    boom(e.x, e.y, e.kind === "gunboat" || e.kind === "bomber" ? 22 : 14, e.kind !== "scout" && e.kind !== "red");
+    boom(e.x, e.y, heavy ? 22 : 14, heavy);
     dropMedals(e.x, e.y, e.medals || 1);
-    audio.explode();
-    boostLoop(e.kind === "gunboat" || e.kind === "bomber" ? 0.08 : 0.045);
+    if (heavy) {
+      audio.explodeHeavy();
+      hitStop(36);
+    } else audio.explodeSmall();
+    boostLoop(heavy ? 0.08 : 0.045);
+    if (e.spread) spawnS(e.x, e.y);
     if (e.group && state.groups[e.group]) {
       const grp = state.groups[e.group];
       grp.lastX = e.x;
@@ -506,7 +670,10 @@ export function createGame(audio) {
       grp.killed += 1;
       if (grp.left <= 0 && !grp.done) {
         grp.done = true;
-        if (grp.kind === "red" && grp.killed >= grp.total) spawnW(grp.lastX, grp.lastY);
+        if (grp.kind === "red" && grp.killed >= grp.total) {
+          spawnW(grp.lastX, grp.lastY);
+          if (grp.spread) spawnS(grp.lastX, grp.lastY + 28);
+        }
       }
     }
   }
@@ -525,7 +692,11 @@ export function createGame(audio) {
   function damageEnemy(e, dmg) {
     if (!e || e.dead) return;
     e.hp -= dmg;
-    e.hitFlash = 0.08;
+    e.hitFlash = 0.1;
+    if (state.hitTick <= 0) {
+      audio.hitTick();
+      state.hitTick = 0.045;
+    }
     if (e.hp <= 0) onKill(e);
   }
 
@@ -543,20 +714,28 @@ export function createGame(audio) {
       const spot = bossPoint(state.boss.x, state.boss.y, t.ox, t.oy);
       boom(spot.x, spot.y, 18, true);
       addScore(2000, spot.x, spot.y);
-      audio.explode();
+      audio.explodeHeavy();
+      hitStop(32);
+      shake(10);
+      popup(spot.x, spot.y - 18, t.name, "#ffd0b0");
       if (coreExposed()) {
         banner("CORE EXPOSED", 1.4);
+        popup(state.boss.x, state.boss.y - 30, "CORE", "#ffb15a");
         audio.blast();
+        hitStop(42);
+        shake(12);
       }
     } else {
+      t.flash = 0.08;
       const nick = bossPoint(state.boss.x, state.boss.y, ox ?? t.ox, oy ?? t.oy);
-      state.explosions.push({
-        x: nick.x,
-        y: nick.y,
-        t: 0,
-        life: 0.16,
-        size: 8,
-      });
+      const spark = take(pools.explosion);
+      spark.x = nick.x;
+      spark.y = nick.y;
+      spark.t = 0;
+      spark.life = 0.16;
+      spark.size = 8;
+      spark.heavy = false;
+      state.explosions.push(spark);
     }
   }
 
@@ -566,15 +745,18 @@ export function createGame(audio) {
     if (b.state !== "fight") return;
     const mul = coreExposed() ? 1 : 0.35;
     b.coreHp -= dmg * mul;
+    b.coreFlash = 0.08;
     if (b.coreHp <= 0) {
       b.coreHp = 0;
       b.state = "dying";
-      b.dying = 2.7;
+      b.dying = 3.15;
       b.explodeT = 0;
-      state.enemyBullets = [];
+      releaseAll(state.enemyBullets, pools.enemyBullet);
       addScore(20000, b.x, b.y);
       audio.bossBoom();
-      state.shake = 12;
+      hitStop(45);
+      shake(16);
+      popup(b.x, b.y - 24, "DOWN", "#ffb0a4");
     }
   }
 
@@ -604,13 +786,20 @@ export function createGame(audio) {
       audio.hit();
       p.invuln = 0.65;
       banner("WINGMAN LOST", 0.8);
+      shake(7);
+      state.flash = 0.22;
       return;
     }
     state.lives -= 1;
+    if (state.weapon > 1) {
+      state.weapon -= 1;
+      popup(p.x, p.y - 30, `S${state.weapon}`, "#9ee7ff");
+    }
     p.invuln = 2;
     boom(p.x, p.y, 20, true);
     audio.hit();
-    state.flash = 0.25;
+    state.flash = 0.45;
+    shake(11);
     if (state.lives <= 0) {
       state.deathTimer = 1.05;
       p.invuln = 99;
@@ -654,7 +843,7 @@ export function createGame(audio) {
     }
     state.shockwaves.push({ x: p.x, y: p.y, r: 12, t: 0, life: 0.55 });
     audio.loop();
-    state.shake = Math.max(state.shake, 6);
+    shake(9);
   }
 
   function swept(px, py, x1, y1, x2, y2) {
@@ -695,15 +884,19 @@ export function createGame(audio) {
       b.explodeT -= dt;
       b.x = W / 2 + Math.sin(state.anim * 4) * 10;
       if (b.explodeT <= 0) {
-        b.explodeT = 0.14;
-        boom(b.x + (Math.random() - 0.5) * 170, b.y + (Math.random() - 0.5) * 110, 16 + Math.random() * 14, true);
-        if (Math.random() > 0.35) audio.bossBoom();
+        b.explodeT = 0.1;
+        boom(b.x + (Math.random() - 0.5) * 180, b.y + (Math.random() - 0.5) * 120, 18 + Math.random() * 16, true);
+        if (Math.random() > 0.45) {
+          boom(b.x + (Math.random() - 0.5) * 90, b.y + (Math.random() - 0.5) * 70, 12, true);
+        }
+        audio.bossBoom();
+        shake(8);
       }
       if (b.dying <= 0) {
         b.state = "dead";
         state.phase = "clear";
         noteHigh();
-        audio.fanfare();
+        audio.stageClear();
         state.banner = null;
       }
       return;
@@ -716,6 +909,16 @@ export function createGame(audio) {
       const pos = bossPoint(b.x, b.y, t.ox, t.oy);
       const want = Math.atan2(p.y - pos.y, p.x - pos.x);
       t.aim += angDiff(want, t.aim) * Math.min(1, dt * 4);
+      t.flash = Math.max(0, (t.flash || 0) - dt);
+    }
+    b.coreFlash = Math.max(0, (b.coreFlash || 0) - dt);
+    const ratio = b.coreHp / b.coreMax;
+    if (b.state === "fight" && ratio < 0.5) {
+      b.smokeT = (b.smokeT || 0) - dt;
+      if (b.smokeT <= 0) {
+        b.smokeT = ratio < 0.25 ? 0.045 : 0.09;
+        puff(b.x + (Math.random() - 0.5) * 40, b.y + 20, (Math.random() - 0.5) * 24, 30, 0.55, ratio < 0.25 ? 5 : 3.5, "rgba(120,116,112,0.85)", true);
+      }
     }
     if (b.telegraph > 0) {
       b.telegraph -= dt;
@@ -730,7 +933,7 @@ export function createGame(audio) {
     b.cooldown -= dt;
     if (b.cooldown <= 0) {
       b.pending = b.pattern % 3;
-      b.telegraph = 0.48;
+      b.telegraph = 0.62;
     }
   }
 
@@ -773,8 +976,9 @@ export function createGame(audio) {
       state.banner.t -= dt;
       if (state.banner.t <= 0) state.banner = null;
     }
+    state.hitTick = Math.max(0, state.hitTick - dt);
     for (const ex of state.explosions) ex.t += dt;
-    state.explosions = state.explosions.filter((ex) => ex.t < ex.life);
+    expire(state.explosions, pools.explosion);
     for (const p of state.particles) {
       p.t += dt;
       p.x += p.vx * dt;
@@ -782,11 +986,13 @@ export function createGame(audio) {
       p.vx *= 0.98;
       p.vy *= 0.98;
     }
-    state.particles = state.particles.filter((p) => p.t < p.life);
+    expire(state.particles, pools.particle);
+    for (const m of state.muzzles) m.t += dt;
+    expire(state.muzzles, pools.muzzle);
     for (const s of state.shockwaves) s.t += dt;
     state.shockwaves = state.shockwaves.filter((s) => s.t < s.life);
     for (const pop of state.popups) pop.t -= dt;
-    state.popups = state.popups.filter((pop) => pop.t > 0);
+    expireDown(state.popups, pools.popup);
     if (state.player) state.player.prop += dt * 46;
   }
 
@@ -811,6 +1017,11 @@ export function createGame(audio) {
     }
 
     if (state.paused) return;
+
+    if (state.hitStop > 0) {
+      state.hitStop = Math.max(0, state.hitStop - dt);
+      return;
+    }
 
     updateFX(dt);
 
@@ -861,7 +1072,11 @@ export function createGame(audio) {
     }
     if (p.invuln > 0 && p.looping <= 0) p.invuln = Math.max(0, p.invuln - dt);
 
+    const prevLoop = state.loop;
     if (state.loop < 1 && p.looping <= 0) state.loop = Math.min(1, state.loop + dt / LOOP_FILL);
+    if (prevLoop < LOOP_READY && state.loop >= LOOP_READY) audio.ready();
+    state.trail.push({ x: p.x, y: p.y });
+    if (state.trail.length > 5) state.trail.shift();
     if (p.looping <= 0) {
       const trigger = input.firePressed || (input.fire && p.cooldown <= 0);
       if (trigger) fireTwin();
@@ -1036,7 +1251,6 @@ export function createGame(audio) {
           state.stats.medalsCollected += 1;
           addScore(200, m.x, m.y);
           boostLoop(0.04);
-          audio.medal();
         }
       }
       if (m.y > H + 28) {
@@ -1057,14 +1271,16 @@ export function createGame(audio) {
         }
         if (d < 26) {
           w.dead = true;
-          if (state.wingmen.length < 2) {
+          if (w.kind === "S") {
+            grantSpread(w.x, w.y);
+          } else if (state.wingmen.length < 2) {
             const slot = state.wingmen.some((wm) => wm.slot === -1) ? 1 : -1;
             state.wingmen.push({ slot, x: p.x, y: p.y });
             state.stats.wingmenCollected += 1;
-            audio.pickup();
+            audio.wingman();
           } else {
             addScore(2000, w.x, w.y);
-            audio.pickup();
+            audio.wingman();
           }
         }
       }
@@ -1072,15 +1288,36 @@ export function createGame(audio) {
     }
 
     compact(state.enemies);
-    compact(state.bullets);
-    compact(state.enemyBullets);
+    compact(state.bullets, pools.bullet);
+    compact(state.enemyBullets, pools.enemyBullet);
     compact(state.medals);
     compact(state.pickups);
   }
 
-  function compact(arr) {
+  function expire(arr, pool) {
     let w = 0;
-    for (let i = 0; i < arr.length; i++) if (!arr[i].dead) arr[w++] = arr[i];
+    for (let i = 0; i < arr.length; i++) {
+      if (arr[i].t < arr[i].life) arr[w++] = arr[i];
+      else recycle(pool, arr[i]);
+    }
+    arr.length = w;
+  }
+
+  function expireDown(arr, pool) {
+    let w = 0;
+    for (let i = 0; i < arr.length; i++) {
+      if (arr[i].t > 0) arr[w++] = arr[i];
+      else recycle(pool, arr[i]);
+    }
+    arr.length = w;
+  }
+
+  function compact(arr, pool) {
+    let w = 0;
+    for (let i = 0; i < arr.length; i++) {
+      if (!arr[i].dead) arr[w++] = arr[i];
+      else if (pool) recycle(pool, arr[i]);
+    }
     arr.length = w;
   }
 
@@ -1132,6 +1369,7 @@ export function createGame(audio) {
       multiplier: state.multiplier,
       medalChain: state.medalChain,
       loopGauge: state.loop,
+      weapon: state.weapon || 1,
       version: VERSION,
       fps: state.fps,
       looping: !!(p && p.looping > 0),
@@ -1146,7 +1384,7 @@ export function createGame(audio) {
       enemies: state.enemies.map((e) => ({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, kind: e.kind, hp: e.hp, id: e.id })),
       bulletSample: state.bullets[0] ? { vx: state.bullets[0].vx, vy: state.bullets[0].vy } : null,
       medals: state.medals.map((m) => ({ x: m.x, y: m.y })),
-      pickups: state.pickups.map((w) => ({ x: w.x, y: w.y })),
+      pickups: state.pickups.map((w) => ({ x: w.x, y: w.y, kind: w.kind || "W" })),
       boss: state.boss
         ? {
             x: state.boss.x,

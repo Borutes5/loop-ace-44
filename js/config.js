@@ -1,6 +1,6 @@
 export const W = 540;
 export const H = 960;
-export const VERSION = "v0.3";
+export const VERSION = "v0.4";
 export const BOSS_SX = 1.15;
 export const BOSS_SY = 2.35;
 
@@ -9,6 +9,7 @@ export function bossPoint(bx, by, lx, ly) {
   return { x: bx + ly * BOSS_SY, y: by - lx * BOSS_SX };
 }
 export const HISCORE_KEY = "loop-ace-44-high-score";
+export const MUTE_KEY = "loop-ace-44-muted";
 
 export function clamp(v, a, b) {
   return v < a ? a : v > b ? b : v;
