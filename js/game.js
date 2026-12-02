@@ -1,5 +1,5 @@
 import { H, W, VERSION, bossPoint, clamp, dist, angDiff, mulberry32, HISCORE_KEY } from "./config.js";
-import { WAVES } from "./stage.js";
+import { WAVES, WAVES_2 } from "./stage.js";
 
 const LOOP_TIME = 1.2;
 const LOOP_FILL = 6;
@@ -97,6 +97,8 @@ export function createGame(audio) {
     multiplier: 1,
     medalChain: 0,
     maxMultiplier: 1,
+    stage: 1,
+    bridge: 0,
     loop: 1,
     weapon: 1,
     hitStop: 0,
@@ -149,6 +151,8 @@ export function createGame(audio) {
     state.multiplier = 1;
     state.medalChain = 0;
     state.maxMultiplier = 1;
+    state.stage = 1;
+    state.bridge = 0;
     state.loop = 1;
     state.weapon = 1;
     state.hitStop = 0;
@@ -340,7 +344,86 @@ export function createGame(audio) {
       return;
     }
     if (wave.type === "boss") {
-      beginBoss();
+      if (state.stage === 2) beginDreadnought();
+      else beginBoss();
+      return;
+    }
+    if (wave.type === "dive") {
+      const count = wave.n || 3;
+      for (let i = 0; i < count; i++) {
+        const lane = clamp((wave.y || 270) + (i - (count - 1) / 2) * 70, 48, W - 48);
+        spawnEnemy({
+          kind: "dive",
+          x: lane,
+          y: -30 - i * 36,
+          baseX: lane,
+          vx: 0,
+          vy: 110,
+          hp: wave.hp || 2,
+          r: 16,
+          fireT: 8,
+          fireEvery: 8,
+          score: wave.score || 150,
+          medals: 1,
+          group: null,
+          amp: 0,
+          freq: 1,
+          pattern: "dive",
+          dive: 0,
+          diveT: 0,
+        });
+      }
+      return;
+    }
+    if (wave.type === "destroyer") {
+      const x = clamp(wave.y, 70, W - 70);
+      spawnEnemy({
+        kind: "destroyer",
+        x,
+        y: -80,
+        baseX: x,
+        vx: 0,
+        vy: 32,
+        hp: wave.hp || 26,
+        r: 34,
+        fireT: 1.1,
+        fireEvery: 1.35,
+        score: wave.score || 900,
+        medals: 2,
+        group: null,
+        amp: 0,
+        freq: 1,
+        pattern: "boat",
+        turret: Math.PI / 2,
+        turretHp: 16,
+        turretAlive: true,
+        spread: !!wave.spread,
+      });
+      return;
+    }
+    if (wave.type === "armor") {
+      const count = wave.n || 3;
+      for (let i = 0; i < count; i++) {
+        const lane = clamp((wave.y || 270) + (i - (count - 1) / 2) * 64, 48, W - 48);
+        spawnEnemy({
+          kind: "armor",
+          x: lane,
+          y: -40 - i * 48,
+          baseX: lane,
+          vx: 0,
+          vy: wave.speed || 68,
+          hp: wave.hp || 8,
+          r: 22,
+          fireT: 1.2,
+          fireEvery: 1.4,
+          score: wave.score || 240,
+          medals: 1,
+          group: null,
+          amp: 0,
+          freq: 1,
+          pattern: "plane",
+        });
+      }
       return;
     }
     if (wave.type === "v" || wave.type === "red") {
@@ -518,6 +601,9 @@ export function createGame(audio) {
       pending: 0,
       dying: 0,
       explodeT: 0,
+      name: "IRON ALBATROSS",
+      screen: false,
+      enterY: 210,
       turrets: [
         { name: "NOSE", ox: -78, oy: 0, hp: 50, max: 50, alive: true, r: 18, aim: Math.PI / 2 },
         { name: "UPPER", ox: 18, oy: -50, hp: 42, max: 42, alive: true, r: 16, aim: Math.PI / 2 },
@@ -525,6 +611,50 @@ export function createGame(audio) {
       ],
     };
     banner("IRON ALBATROSS", 1.8);
+  }
+
+  function beginDreadnought() {
+    state.warningOn = true;
+    for (const e of state.enemies) boom(e.x, e.y, 10, false);
+    state.enemies = [];
+    releaseAll(state.enemyBullets, pools.enemyBullet);
+    state.boss = {
+      x: W / 2,
+      y: -40,
+      state: "enter",
+      name: "CRIMSON DREADNOUGHT",
+      screen: true,
+      enterY: 168,
+      coreHp: 280,
+      coreMax: 280,
+      pattern: 0,
+      telegraph: 0,
+      cooldown: 0.6,
+      pending: 0,
+      dying: 0,
+      explodeT: 0,
+      turrets: [
+        { name: "PORT", ox: -120, oy: -6, hp: 46, max: 46, alive: true, r: 18, aim: Math.PI / 2 },
+        { name: "CITADEL", ox: 0, oy: 8, hp: 54, max: 54, alive: true, r: 22, aim: Math.PI / 2 },
+        { name: "STARBOARD", ox: 120, oy: -6, hp: 46, max: 46, alive: true, r: 18, aim: Math.PI / 2 },
+      ],
+    };
+    banner("CRIMSON DREADNOUGHT", 1.8);
+  }
+
+  function finishBoss() {
+    const b = state.boss;
+    if (b) b.state = "dead";
+    noteHigh();
+    audio.stageClear();
+    state.banner = null;
+    if ((state.stage || 1) < 2) {
+      state.phase = "bridge";
+      state.bridge = 2.5;
+      banner("STAGE 1 CLEAR", 2.3);
+    } else {
+      state.phase = "clear";
+    }
   }
 
   function layoutWingmen() {
@@ -598,10 +728,10 @@ export function createGame(audio) {
     state.pickups.push({
       kind: "S",
       x: clamp(x, 36, W - 36),
-      y: clamp(y, 40, H - 80),
+      y: clamp(Math.max(36, y), 36, H * 0.42),
       vx: 0,
-      vy: 42,
-      arm: 0.12,
+      vy: 150,
+      arm: 0.15,
       dead: false,
     });
     banner("SPREAD", 1.1);
@@ -625,11 +755,11 @@ export function createGame(audio) {
       const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.7;
       state.medals.push({
         x,
-        y,
-        vx: Math.cos(a) * 70,
-        vy: Math.sin(a) * 50 + 30,
+        y: Math.max(28, y),
+        vx: Math.cos(a) * 60,
+        vy: Math.max(130, Math.sin(a) * 40 + 150),
         spin: Math.random() * Math.PI,
-        arm: 0.42,
+        arm: 0.2,
         dead: false,
       });
     }
@@ -638,10 +768,10 @@ export function createGame(audio) {
   function spawnW(x, y) {
     state.pickups.push({
       x: clamp(x, 36, W - 36),
-      y: clamp(y, 40, H - 80),
+      y: clamp(Math.max(36, y), 36, H * 0.42),
       vx: 0,
-      vy: 42,
-      arm: 0.12,
+      vy: 150,
+      arm: 0.15,
       dead: false,
     });
     banner("WINGMAN", 1.2);
@@ -652,7 +782,7 @@ export function createGame(audio) {
     if (e.retired) return;
     e.retired = true;
     e.dead = true;
-    const heavy = e.kind === "gunboat" || e.kind === "bomber";
+    const heavy = e.kind === "gunboat" || e.kind === "bomber" || e.kind === "destroyer" || e.kind === "armor";
     addScore(e.score, e.x, e.y);
     boom(e.x, e.y, heavy ? 22 : 14, heavy);
     dropMedals(e.x, e.y, e.medals || 1);
@@ -711,7 +841,7 @@ export function createGame(audio) {
     if (t.hp <= 0) {
       t.alive = false;
       t.hp = 0;
-      const spot = bossPoint(state.boss.x, state.boss.y, t.ox, t.oy);
+      const spot = place(state.boss, t.ox, t.oy);
       boom(spot.x, spot.y, 18, true);
       addScore(2000, spot.x, spot.y);
       audio.explodeHeavy();
@@ -727,7 +857,7 @@ export function createGame(audio) {
       }
     } else {
       t.flash = 0.08;
-      const nick = bossPoint(state.boss.x, state.boss.y, ox ?? t.ox, oy ?? t.oy);
+      const nick = place(state.boss, ox ?? t.ox, oy ?? t.oy);
       const spark = take(pools.explosion);
       spark.x = nick.x;
       spark.y = nick.y;
@@ -830,7 +960,7 @@ export function createGame(audio) {
     state.stats.loops += 1;
     state.enemyBullets = [];
     for (const e of state.enemies) {
-      const dmg = e.kind === "gunboat" ? 18 : e.kind === "bomber" ? 20 : 99;
+      const dmg = e.kind === "gunboat" || e.kind === "destroyer" ? 18 : e.kind === "bomber" || e.kind === "armor" ? 20 : 99;
       damageEnemy(e, dmg);
     }
     if (state.boss && (state.boss.state === "fight" || state.boss.state === "enter")) {
@@ -846,6 +976,11 @@ export function createGame(audio) {
     shake(9);
   }
 
+  function place(b, lx, ly) {
+    if (b && b.screen) return { x: b.x + lx, y: b.y + ly };
+    return bossPoint(b.x, b.y, lx, ly);
+  }
+
   function swept(px, py, x1, y1, x2, y2) {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -858,8 +993,9 @@ export function createGame(audio) {
   }
 
   function updateWaves(dt) {
-    while (state.waveIndex < WAVES.length && WAVES[state.waveIndex].t <= state.time) {
-      spawnWave(WAVES[state.waveIndex]);
+    const list = state.stage === 2 ? WAVES_2 : WAVES;
+    while (state.waveIndex < list.length && list[state.waveIndex].t <= state.time) {
+      spawnWave(list[state.waveIndex]);
       state.waveIndex += 1;
     }
   }
@@ -869,12 +1005,13 @@ export function createGame(audio) {
     if (!b) return;
     const p = state.player;
     if (b.state === "enter") {
-      b.y += 120 * dt;
-      b.x = W / 2 + Math.sin(state.time * 1.3) * 24;
-      if (b.y >= 210) {
-        b.y = 210;
+      const goal = b.enterY || 210;
+      b.y += (b.screen ? 100 : 120) * dt;
+      if (!b.screen) b.x = W / 2 + Math.sin(state.time * 1.3) * 24;
+      if (b.y >= goal) {
+        b.y = goal;
         b.state = "fight";
-        b.cooldown = 0.35;
+        b.cooldown = 0.45;
         state.warningOn = false;
       }
       return;
@@ -892,21 +1029,17 @@ export function createGame(audio) {
         audio.bossBoom();
         shake(8);
       }
-      if (b.dying <= 0) {
-        b.state = "dead";
-        state.phase = "clear";
-        noteHigh();
-        audio.stageClear();
-        state.banner = null;
-      }
+      if (b.dying <= 0) finishBoss();
       return;
     }
 
-    const xTarget = b.pattern % 4 === 1 ? 130 : b.pattern % 4 === 3 ? W - 130 : W / 2;
+    const xTarget = b.screen
+      ? (b.pattern % 4 === 1 ? 150 : b.pattern % 4 === 3 ? W - 150 : W / 2)
+      : (b.pattern % 4 === 1 ? 130 : b.pattern % 4 === 3 ? W - 130 : W / 2);
     b.x += clamp(xTarget - b.x, -80, 80) * dt;
     for (const t of b.turrets) {
       if (!t.alive) continue;
-      const pos = bossPoint(b.x, b.y, t.ox, t.oy);
+      const pos = place(b, t.ox, t.oy);
       const want = Math.atan2(p.y - pos.y, p.x - pos.x);
       t.aim += angDiff(want, t.aim) * Math.min(1, dt * 4);
       t.flash = Math.max(0, (t.flash || 0) - dt);
@@ -940,8 +1073,32 @@ export function createGame(audio) {
   function fireBossPattern(kind) {
     const b = state.boss;
     const p = state.player;
+    if (b.screen) {
+      if (kind === 0) {
+        for (const ox of [-120, 120]) {
+          for (let i = -2; i <= 2; i++) {
+            const a = Math.PI / 2 + i * 0.2;
+            eBullet(b.x + ox, b.y + 12, Math.cos(a) * 240, Math.sin(a) * 240, 5);
+          }
+        }
+        return;
+      }
+      if (kind === 1) {
+        const ang = Math.atan2(p.y - (b.y + 16), p.x - b.x);
+        for (let i = -3; i <= 3; i++) {
+          const a = ang + i * 0.11;
+          eBullet(b.x, b.y + 18, Math.cos(a) * 270, Math.sin(a) * 270, 4.6);
+        }
+        return;
+      }
+      const slide = b.pattern % 2 === 0 ? -1 : 1;
+      for (let i = 0; i < 8; i++) {
+        eBullet(b.x - 150 + i * 42, b.y + 26, slide * 36, 220, 4.5);
+      }
+      return;
+    }
     if (kind === 0) {
-      const nose = bossPoint(b.x, b.y, -78, 0);
+      const nose = place(b, -78, 0);
       const ang = Math.atan2(p.y - nose.y, p.x - nose.x);
       for (let i = -2; i <= 2; i++) {
         const a = ang + i * 0.16;
@@ -950,7 +1107,7 @@ export function createGame(audio) {
       return;
     }
     if (kind === 1) {
-      const core = bossPoint(b.x, b.y, 12, 0);
+      const core = place(b, 12, 0);
       const spin = b.pattern * 0.2;
       for (let i = 0; i < 12; i++) {
         const a = spin + (i / 12) * Math.PI * 2;
@@ -960,7 +1117,7 @@ export function createGame(audio) {
     }
     for (const t of b.turrets) {
       if (!t.alive) continue;
-      const pos = bossPoint(b.x, b.y, t.ox, t.oy);
+      const pos = place(b, t.ox, t.oy);
       for (const s of [-0.22, 0, 0.22]) {
         const a = Math.PI / 2 + s;
         eBullet(pos.x, pos.y, Math.cos(a) * 270, Math.sin(a) * 270, 4.4);
@@ -1013,6 +1170,13 @@ export function createGame(audio) {
     if (state.phase === "clear" || state.phase === "over") {
       updateFX(dt);
       if (input.start) start();
+      return;
+    }
+
+    if (state.phase === "bridge") {
+      updateFX(dt);
+      state.bridge -= dt;
+      if (state.bridge <= 0) enterStage(2);
       return;
     }
 
@@ -1094,7 +1258,29 @@ export function createGame(audio) {
     for (const e of state.enemies) {
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       e.phase += dt;
-      if (e.pattern === "pincer") {
+      if (e.pattern === "dive") {
+        if (e.dive === 0) {
+          e.y += 100 * dt;
+          if (e.y > 80) {
+            e.dive = 1;
+            e.diveT = 0.42;
+          }
+        } else if (e.dive === 1) {
+          e.diveT -= dt;
+          e.y += 22 * dt;
+          e.hitFlash = Math.max(e.hitFlash, 0.05);
+          if (e.diveT <= 0) {
+            e.dive = 2;
+            const ang = Math.atan2(p.y - e.y, p.x - e.x);
+            const spd = 360;
+            e.vx = Math.cos(ang) * spd;
+            e.vy = Math.max(240, Math.sin(ang) * spd);
+          }
+        } else {
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+        }
+      } else if (e.pattern === "pincer") {
         e.x += e.vx * dt;
         e.y += e.vy * dt;
         if (e.vx > 0 && e.x >= e.stopX) e.vx = 0;
@@ -1110,7 +1296,14 @@ export function createGame(audio) {
       e.fireT -= dt;
       if (e.fireT <= 0 && e.y > -10 && e.y < H - 30) {
         e.fireT = e.fireEvery;
-        if (e.kind === "gunboat") {
+        if (e.kind === "destroyer") {
+          if (e.turretAlive) {
+            const a = Math.atan2(p.y - (e.y - 8), p.x - e.x);
+            for (const s of [-0.18, 0, 0.18]) {
+              eBullet(e.x, e.y - 6, Math.cos(a + s) * 210, Math.sin(a + s) * 210, 4.6);
+            }
+          }
+        } else if (e.kind === "gunboat") {
           for (const s of [-0.18, 0, 0.18]) {
             const a = e.turret + s;
             eBullet(e.x, e.y + 10, Math.cos(a) * 175, Math.sin(a) * 175, 4.5);
@@ -1144,6 +1337,21 @@ export function createGame(audio) {
         if (e.dead) continue;
         if (b.hits && b.hits.has(e.id)) continue;
         const reach = swept(e.x, e.y, b.px, b.py, b.x, b.y);
+        if (e.kind === "destroyer" && e.turretAlive && swept(e.x, e.y - 12, b.px, b.py, b.x, b.y) < 16 + b.r) {
+          if (b.hits) b.hits.add(e.id);
+          e.turretHp -= b.dmg;
+          e.hitFlash = 0.1;
+          if (e.turretHp <= 0) {
+            e.turretAlive = false;
+            boom(e.x, e.y - 12, 12, false);
+            popup(e.x, e.y - 28, "FLAK", "#ffd0b0");
+          }
+          if (!b.pierce) {
+            b.dead = true;
+            break;
+          }
+          continue;
+        }
         if (reach < e.r + b.r) {
           if (b.hits) b.hits.add(e.id);
           damageEnemy(e, b.dmg);
@@ -1159,7 +1367,7 @@ export function createGame(audio) {
           if (!t.alive) continue;
           const key = `t${t.name}`;
           if (b.hits && b.hits.has(key)) continue;
-          const spot = bossPoint(boss.x, boss.y, t.ox, t.oy);
+          const spot = place(boss, t.ox, t.oy);
           const tx = spot.x;
           const ty = spot.y;
           if (swept(tx, ty, b.px, b.py, b.x, b.y) < t.r + b.r) {
@@ -1174,10 +1382,11 @@ export function createGame(audio) {
         if (!b.dead) {
           const key = "core";
           if (!(b.hits && b.hits.has(key))) {
-            const core = bossPoint(boss.x, boss.y, 12, 0);
+            const core = boss.screen ? place(boss, 0, 22) : place(boss, 12, 0);
             const cx = core.x;
             const cy = core.y;
-            if (swept(cx, cy, b.px, b.py, b.x, b.y) < 22 + b.r) {
+            const coreR = boss.screen ? 30 : 22;
+            if (swept(cx, cy, b.px, b.py, b.x, b.y) < coreR + b.r) {
               if (b.hits) b.hits.add(key);
               hurtCore(b.dmg);
               if (!b.pierce) b.dead = true;
@@ -1210,16 +1419,18 @@ export function createGame(audio) {
     }
     if (state.boss && state.boss.state === "fight") {
       const b = state.boss;
-      const nose = bossPoint(b.x, b.y, -70, 0);
-      const heart = bossPoint(b.x, b.y, 8, 0);
-      const left = bossPoint(b.x, b.y, 16, -46);
-      const right = bossPoint(b.x, b.y, 16, 46);
-      const spots = [
-        [nose.x, nose.y, 28],
-        [heart.x, heart.y, 32],
-        [left.x, left.y, 26],
-        [right.x, right.y, 26],
-      ];
+      const spots = b.screen
+        ? [
+            [b.x - 110, b.y, 36],
+            [b.x, b.y + 8, 40],
+            [b.x + 110, b.y, 36],
+          ]
+        : [
+            [place(b, -70, 0).x, place(b, -70, 0).y, 28],
+            [place(b, 8, 0).x, place(b, 8, 0).y, 32],
+            [place(b, 16, -46).x, place(b, 16, -46).y, 26],
+            [place(b, 16, 46).x, place(b, 16, 46).y, 26],
+          ];
       for (const [x, y, r] of spots) {
         if (dist(x, y, cockpit.x, cockpit.y) < r + cockpit.r) hurtPlayer(x, y);
       }
@@ -1228,10 +1439,11 @@ export function createGame(audio) {
     for (const m of state.medals) {
       m.arm -= dt;
       m.spin += dt * 6;
+      m.vx *= 0.99;
+      const floor = m.y < 300 ? 170 : 95;
+      m.vy = Math.max(floor, m.vy * 0.98 + 48 * dt);
       m.x += m.vx * dt;
       m.y += m.vy * dt;
-      m.vx *= 0.98;
-      m.vy = m.vy * 0.98 + 26 * dt;
       if (m.x < 16) {
         m.x = 16;
         m.vx = Math.abs(m.vx);
@@ -1239,12 +1451,14 @@ export function createGame(audio) {
         m.x = W - 16;
         m.vx = -Math.abs(m.vx);
       }
+      const md = dist(m.x, m.y, p.x, p.y);
+      if (md < 105 && md > 0.01) {
+        const pull = 210;
+        m.x += ((p.x - m.x) / md) * pull * dt;
+        if (m.y >= 280) m.y += ((p.y - m.y) / md) * pull * dt;
+      }
       if (m.arm <= 0) {
         const d = dist(m.x, m.y, p.x, p.y);
-        if (d < 120 && d > 0.01) {
-          m.x += ((p.x - m.x) / d) * 260 * dt;
-          m.y += ((p.y - m.y) / d) * 260 * dt;
-        }
         if (d < 22) {
           m.dead = true;
           bumpMultiplier();
@@ -1261,14 +1475,18 @@ export function createGame(audio) {
 
     for (const w of state.pickups) {
       w.arm -= dt;
-      w.y += (w.vy || 42) * dt;
-      w.x += Math.sin(state.anim * 4 + w.y * 0.01) * 16 * dt;
+      const floor = w.y < 320 ? 160 : 100;
+      w.vy = Math.max(floor, w.vy || 0);
+      w.y += w.vy * dt;
+      w.x += Math.sin(state.anim * 4 + w.y * 0.01) * 10 * dt;
+      const pd = dist(w.x, w.y, p.x, p.y);
+      if (pd < 105 && pd > 0.01) {
+        const pull = 220;
+        w.x += ((p.x - w.x) / pd) * pull * dt;
+        if (w.y >= 280) w.y += ((p.y - w.y) / pd) * pull * dt;
+      }
       if (w.arm <= 0) {
         const d = dist(w.x, w.y, p.x, p.y);
-        if (d < 240 && d > 0.01) {
-          w.x += ((p.x - w.x) / d) * 300 * dt;
-          w.y += ((p.y - w.y) / d) * 300 * dt;
-        }
         if (d < 26) {
           w.dead = true;
           if (w.kind === "S") {
@@ -1321,6 +1539,39 @@ export function createGame(audio) {
     arr.length = w;
   }
 
+  function enterStage(n) {
+    releaseAll(state.bullets, pools.bullet);
+    releaseAll(state.enemyBullets, pools.enemyBullet);
+    releaseAll(state.particles, pools.particle);
+    releaseAll(state.explosions, pools.explosion);
+    releaseAll(state.muzzles, pools.muzzle);
+    state.bullets = [];
+    state.enemyBullets = [];
+    state.particles = [];
+    state.explosions = [];
+    state.muzzles = [];
+    state.enemies = [];
+    state.medals = [];
+    state.pickups = [];
+    state.shockwaves = [];
+    state.groups = {};
+    state.boss = null;
+    state.warningOn = false;
+    state.waveIndex = 0;
+    state.time = 0;
+    state.stage = n;
+    state.phase = "play";
+    state.bridge = 0;
+    if (state.player) {
+      state.player.x = W / 2;
+      state.player.y = H - 190;
+      state.player.invuln = 1.5;
+      state.player.looping = 0;
+    }
+    banner(n === 2 ? "STAGE 2  ·  SUNSET HARBOR" : "STAGE 1  ·  SOLARA SEA", 2.2);
+    audio.fanfare();
+  }
+
   function start() {
     reset();
     state.phase = "play";
@@ -1368,6 +1619,7 @@ export function createGame(audio) {
       lives: state.lives,
       multiplier: state.multiplier,
       medalChain: state.medalChain,
+      stage: state.stage || 1,
       loopGauge: state.loop,
       weapon: state.weapon || 1,
       version: VERSION,
@@ -1383,14 +1635,15 @@ export function createGame(audio) {
       autoFire: !!state.autoFire,
       enemies: state.enemies.map((e) => ({ x: e.x, y: e.y, vx: e.vx, vy: e.vy, kind: e.kind, hp: e.hp, id: e.id })),
       bulletSample: state.bullets[0] ? { vx: state.bullets[0].vx, vy: state.bullets[0].vy } : null,
-      medals: state.medals.map((m) => ({ x: m.x, y: m.y })),
-      pickups: state.pickups.map((w) => ({ x: w.x, y: w.y, kind: w.kind || "W" })),
+      medals: state.medals.map((m) => ({ x: m.x, y: m.y, vy: m.vy })),
+      pickups: state.pickups.map((w) => ({ x: w.x, y: w.y, vy: w.vy, kind: w.kind || "W" })),
       boss: state.boss
         ? {
             x: state.boss.x,
             y: state.boss.y,
             coreHp: state.boss.coreHp,
             coreMax: state.boss.coreMax,
+            name: state.boss.name || "IRON ALBATROSS",
             state: state.boss.state,
             turrets: state.boss.turrets.map((t) => ({ name: t.name, alive: t.alive, hp: t.hp })),
           }

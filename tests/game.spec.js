@@ -207,6 +207,7 @@ test("stage 1 plays at 60fps through wingmen, boss, clear, and game over", async
   expect(photo.ok, JSON.stringify(photo.s || photo)).toBeTruthy();
   expect(photo.s.wingmen).toBeGreaterThanOrEqual(1);
   expect(photo.s.medals.length).toBeGreaterThanOrEqual(1);
+  expect(photo.s.medals.every((m) => m.y > 260 || m.vy >= 100)).toBeTruthy();
   expect(photo.s.bullets).toBeGreaterThanOrEqual(1);
   expect(photo.s.enemies.some((e) => e.vy > 0) || photo.s.world > 0).toBeTruthy();
   writePng(photo.shot, path.join(ARTIFACTS, "loop-ace-portrait-mid.png"));
@@ -223,6 +224,46 @@ test("stage 1 plays at 60fps through wingmen, boss, clear, and game over", async
   writePng(boss.shot, path.join(ARTIFACTS, "loop-ace-portrait-boss.png"));
   writePng(boss.shot, path.join(SHOTS, "portrait-boss.png"));
 
+  const carried = await page.evaluate(() => {
+    const before = window.__ACE.snapshot();
+    return {
+      score: before.score,
+      lives: before.lives,
+      weapon: before.weapon,
+      wingmen: before.wingmen,
+      loop: before.loopGauge,
+    };
+  });
+  await page.evaluate(() => {
+    window.__ACE.strikeBoss(900);
+  });
+  await page.waitForFunction(() => {
+    const s = window.__ACE.snapshot();
+    return s.stage === 2 && s.phase === "play" && s.time < 4 && !s.boss;
+  }, null, { timeout: 12000 });
+  const harbor = await page.evaluate(() => window.__ACE.snapshot());
+  expect(harbor.score).toBeGreaterThan(carried.score);
+  expect(harbor.lives).toBe(carried.lives);
+  expect(harbor.weapon).toBe(carried.weapon);
+  expect(harbor.wingmen).toBe(carried.wingmen);
+  expect(harbor.version).toBe("v0.5");
+  await expect(page.locator("#btn-again")).toBeHidden();
+
+  await page.evaluate(() => window.__ACE.advance(12));
+  const fleet = await page.evaluate(() => window.__ACE.snapshot());
+  expect(fleet.stage).toBe(2);
+  expect(fleet.enemies.some((e) => e.kind === "dive" || e.kind === "destroyer" || e.kind === "armor")).toBeTruthy();
+  expect(fleet.pickups.every((w) => w.y > 240 || w.vy >= 100)).toBeTruthy();
+
+  await page.evaluate(() => window.__ACE.advance(32));
+  await page.waitForFunction(() => {
+    const s = window.__ACE.snapshot();
+    return s.boss && s.boss.state === "fight" && s.boss.name === "CRIMSON DREADNOUGHT" && s.enemyBulletCount >= 1;
+  }, null, { timeout: 8000 });
+  const dread = await page.evaluate(() => window.__ACE.snapshot());
+  expect(dread.boss.turrets).toHaveLength(3);
+  expect(dread.stage).toBe(2);
+
   await page.evaluate(() => {
     window.__ACE.strikeBoss(900);
   });
@@ -230,13 +271,18 @@ test("stage 1 plays at 60fps through wingmen, boss, clear, and game over", async
   const cleared = await page.evaluate(() => window.__ACE.snapshot());
   expect(cleared.boss.state).toBe("dead");
   expect(cleared.score).toBeGreaterThan(0);
+  expect(cleared.stage).toBe(2);
   await expect(page.locator("#btn-again")).toBeVisible();
 
+  if (await page.locator("#btn-auto").getAttribute("aria-pressed") === "true") {
+    await page.locator("#btn-auto").click();
+  }
   await page.locator("#btn-again").click();
   await page.waitForFunction(() => window.__ACE.snapshot().phase === "play" && window.__ACE.snapshot().time < 1.5);
   const reset = await page.evaluate(() => window.__ACE.snapshot());
   expect(reset.score).toBe(0);
   expect(reset.lives).toBe(3);
+  expect(reset.stage).toBe(1);
   expect(reset.boss).toBeNull();
   expect(reset.wingmen).toBe(0);
   expect(reset.multiplier).toBe(1);
@@ -319,7 +365,7 @@ test("charged loop starts full, blocks until recharged, and the button is center
   await page.waitForFunction(() => window.__ACE && window.__ACE.snapshot().phase === "title");
   expect(await page.locator("#btn-fire").count()).toBe(0);
   const version = await page.evaluate(() => window.__ACE.snapshot().version);
-  expect(version).toBe("v0.4");
+  expect(version).toBe("v0.5");
   expect(await page.title()).toBe("Loop Ace '44");
   expect(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute("content")).toBe("Loop Ace '44");
   await expect(page.locator("#btn-mute")).toBeVisible();

@@ -18,3 +18,17 @@ export const WAVES = [
   { t: 62.0, type: "warning" },
   { t: 65.2, type: "boss" },
 ];
+
+/** Stage 2, Sunset Harbor. Clock restarts when the stage begins. */
+export const WAVES_2 = [
+  { t: 0.6, type: "dive", n: 3, y: 200, hp: 2, score: 150 },
+  { t: 4.2, type: "destroyer", y: 280, hp: 26, score: 900, spread: true },
+  { t: 8.4, type: "armor", n: 3, y: 250, speed: 64, hp: 8, score: 240 },
+  { t: 12.8, type: "red", id: "red-h1", y: 230, n: 5, speed: 108, hp: 2, fireT: 0.8, fireEvery: 1.05, score: 170, spread: true },
+  { t: 17.4, type: "dive", n: 4, y: 340, hp: 2, score: 160 },
+  { t: 21.2, type: "destroyer", y: 150, hp: 30, score: 950 },
+  { t: 25.6, type: "armor", n: 4, y: 180, speed: 72, hp: 9, score: 260 },
+  { t: 30.2, type: "red", id: "red-h2", y: 300, n: 6, speed: 118, hp: 2, fireT: 0.7, fireEvery: 0.95, score: 180 },
+  { t: 36.0, type: "warning" },
+  { t: 39.2, type: "boss" },
+];
