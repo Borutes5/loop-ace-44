@@ -246,7 +246,7 @@ test("stage 1 plays at 60fps through wingmen, boss, clear, and game over", async
   expect(harbor.lives).toBe(carried.lives);
   expect(harbor.weapon).toBe(carried.weapon);
   expect(harbor.wingmen).toBe(carried.wingmen);
-  expect(harbor.version).toBe("v0.5");
+  expect(harbor.version).toBe("v0.6");
   await expect(page.locator("#btn-again")).toBeHidden();
 
   await page.evaluate(() => window.__ACE.advance(12));
@@ -267,11 +267,34 @@ test("stage 1 plays at 60fps through wingmen, boss, clear, and game over", async
   await page.evaluate(() => {
     window.__ACE.strikeBoss(900);
   });
+  await page.waitForFunction(() => {
+    const s = window.__ACE.snapshot();
+    return s.stage === 3 && s.phase === "play" && s.time < 4 && !s.boss;
+  }, null, { timeout: 12000 });
+  const storm = await page.evaluate(() => window.__ACE.snapshot());
+  expect(storm.score).toBeGreaterThan(harbor.score);
+  expect(storm.lives).toBe(harbor.lives);
+  expect(storm.weapon).toBe(harbor.weapon);
+
+  await page.evaluate(() => window.__ACE.advance(11));
+  const night = await page.evaluate(() => window.__ACE.snapshot());
+  expect(night.enemies.some((e) => e.kind === "storm" || e.kind === "cruiser" || e.kind === "armor")).toBeTruthy();
+
+  await page.evaluate(() => window.__ACE.advance(34));
+  const leviathan = await page.evaluate(() => window.__ACE.snapshot());
+  expect(leviathan.stage).toBe(3);
+  expect(leviathan.boss && leviathan.boss.name).toBe("STORM LEVIATHAN");
+  expect(leviathan.boss.state === "fight" || leviathan.boss.state === "enter").toBeTruthy();
+  expect(leviathan.boss.turrets).toHaveLength(3);
+
+  await page.evaluate(() => {
+    window.__ACE.strikeBoss(900);
+  });
   await page.waitForFunction(() => window.__ACE.snapshot().phase === "clear", null, { timeout: 8000 });
   const cleared = await page.evaluate(() => window.__ACE.snapshot());
   expect(cleared.boss.state).toBe("dead");
   expect(cleared.score).toBeGreaterThan(0);
-  expect(cleared.stage).toBe(2);
+  expect(cleared.stage).toBe(3);
   await expect(page.locator("#btn-again")).toBeVisible();
 
   if (await page.locator("#btn-auto").getAttribute("aria-pressed") === "true") {
@@ -365,7 +388,7 @@ test("charged loop starts full, blocks until recharged, and the button is center
   await page.waitForFunction(() => window.__ACE && window.__ACE.snapshot().phase === "title");
   expect(await page.locator("#btn-fire").count()).toBe(0);
   const version = await page.evaluate(() => window.__ACE.snapshot().version);
-  expect(version).toBe("v0.5");
+  expect(version).toBe("v0.6");
   expect(await page.title()).toBe("Loop Ace '44");
   expect(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute("content")).toBe("Loop Ace '44");
   await expect(page.locator("#btn-mute")).toBeVisible();

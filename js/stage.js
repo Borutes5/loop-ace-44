@@ -32,3 +32,17 @@ export const WAVES_2 = [
   { t: 36.0, type: "warning" },
   { t: 39.2, type: "boss" },
 ];
+
+/** Stage 3, Night Storm Fleet. Clock restarts when the stage begins. */
+export const WAVES_3 = [
+  { t: 0.5, type: "interceptor", n: 4, y: 220, hp: 2, score: 170 },
+  { t: 4.0, type: "cruiser", y: 300, hp: 32, score: 1000, spread: true },
+  { t: 8.2, type: "armor", n: 3, y: 240, speed: 78, hp: 9, score: 260 },
+  { t: 12.4, type: "red", id: "red-s1", y: 250, n: 5, speed: 120, hp: 2, fireT: 0.7, fireEvery: 1.0, score: 180, spread: true },
+  { t: 16.8, type: "interceptor", n: 5, y: 160, hp: 2, score: 180 },
+  { t: 20.6, type: "cruiser", y: 140, hp: 34, score: 1100 },
+  { t: 25.2, type: "armor", n: 4, y: 200, speed: 84, hp: 10, score: 280 },
+  { t: 29.4, type: "red", id: "red-s2", y: 310, n: 6, speed: 128, hp: 2, fireT: 0.65, fireEvery: 0.9, score: 190 },
+  { t: 35.0, type: "warning" },
+  { t: 38.4, type: "boss" },
+];

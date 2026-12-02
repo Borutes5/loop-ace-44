@@ -32,7 +32,7 @@ Mid-stage heavies and the second Red Bonus Squadron also drop an **S** pickup. I
 
 Gold medals build a score multiplier from 1x to 2x, 4x, and 8x. If a medal leaves the screen, the chain drops back to 1x. The best score is stored in `localStorage`.
 
-Stage 1 runs about a minute of scripted squadrons, gunboats, and bombers, then the Iron Albatross flying wing. Destroy its three turrets, then the armored core. Stage 1 Clear keeps your score, chain, lives, wingmen, spread level, and Loop charge, and continues into Stage 2, Sunset Harbor, ending at the Crimson Dreadnought.
+Stage 1 runs about a minute of scripted squadrons, gunboats, and bombers, then the Iron Albatross flying wing. Destroy its three turrets, then the armored core. Stage 1 Clear keeps your score, chain, lives, wingmen, spread level, and Loop charge, and continues into Stage 2, Sunset Harbor, then Stage 3, Night Storm Fleet. The run ends when the Storm Leviathan falls.
 
 Medals and pickups always drift down out of the top edge, and they tug toward the fighter when it comes within about a hundred pixels.
 

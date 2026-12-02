@@ -183,10 +183,10 @@ button:focus-visible {
   top: 56%;
   transform: translate(-50%, -50%);
   z-index: 5;
-  min-width: 220px;
-  height: 52px;
-  padding: 0 18px;
-  font-size: 20px;
+  min-width: 260px;
+  height: 64px;
+  padding: 0 22px;
+  font-size: 26px;
   background: #f0d060;
   color: #1a1202;
   border-color: #fff1c2;
