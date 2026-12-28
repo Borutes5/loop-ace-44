@@ -1,0 +1,19 @@
+{
+  "name": "Loop Ace '44",
+  "short_name": "Loop Ace",
+  "description": "An original portrait arcade shooter over the Solara Sea.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#01080c",
+  "theme_color": "#021018",
+  "icons": [
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

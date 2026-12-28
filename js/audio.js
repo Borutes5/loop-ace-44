@@ -10,7 +10,7 @@ export function createAudio() {
   let master = null;
   let muted = readMuted();
   let quiet = false;
-  let charge = null;
+  let noiseBuf = null;
   const voices = [];
 
   function ensure() {
@@ -28,6 +28,10 @@ export function createAudio() {
     comp.release.value = 0.12;
     master.connect(comp);
     comp.connect(ctx.destination);
+    const n = Math.max(1, Math.floor(ctx.sampleRate * 0.5));
+    noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
   }
 
   function unlock() {
@@ -98,14 +102,10 @@ export function createAudio() {
   }
 
   function noise({ dur, gain = 0.2, freq = 700, type = "bandpass", delay = 0 }) {
-    if (!ctx || muted || quiet) return;
+    if (!ctx || muted || quiet || !noiseBuf) return;
     try {
-      const n = Math.max(1, Math.floor(ctx.sampleRate * dur));
-      const buf = ctx.createBuffer(1, n, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
       const src = ctx.createBufferSource();
-      src.buffer = buf;
+      src.buffer = noiseBuf;
       const filter = ctx.createBiquadFilter();
       filter.type = type;
       filter.frequency.value = freq;
@@ -114,6 +114,7 @@ export function createAudio() {
       filter.connect(g);
       const start = t + delay;
       src.start(start);
+      src.stop(start + dur);
       track(src, g, start + dur);
     } catch {
       /* ignore */
@@ -128,6 +129,9 @@ export function createAudio() {
     get muted() {
       return muted;
     },
+    get state() {
+      return ctx ? ctx.state : "none";
+    },
     toggleMute() {
       return this.setMuted(!muted);
     },
@@ -135,12 +139,24 @@ export function createAudio() {
       muted = !!value;
       if (master) master.gain.value = muted ? 0 : 0.34;
       try { localStorage.setItem(MUTE_KEY, muted ? "1" : "0"); } catch { /* private mode */ }
-      if (muted) this.chargeStop();
       return muted;
     },
     setQuiet(value) {
       quiet = !!value;
-      if (quiet) this.chargeStop();
+    },
+    suspend() {
+      try {
+        if (ctx && ctx.state === "running") ctx.suspend();
+      } catch {
+        /* ignore */
+      }
+    },
+    resume() {
+      try {
+        if (ctx && ctx.state === "suspended") ctx.resume();
+      } catch {
+        /* ignore */
+      }
     },
     shoot(level = 1) {
       const base = level >= 3 ? 760 : level === 2 ? 820 : 920;
@@ -151,41 +167,6 @@ export function createAudio() {
     },
     hitTick() {
       tone({ freq: 1480, freq2: 420, dur: 0.035, type: "square", gain: 0.03, vary: 0.08 });
-    },
-    charge(level) {
-      if (!ctx || quiet) return;
-      try {
-        if (!charge) {
-          const o = ctx.createOscillator();
-          const g = ctx.createGain();
-          o.type = "sawtooth";
-          g.gain.value = 0.0001;
-          o.connect(g);
-          g.connect(master);
-          o.start();
-          charge = { o, g };
-        }
-        const t = ctx.currentTime;
-        charge.o.frequency.setTargetAtTime(90 + level * 340, t, 0.04);
-        charge.g.gain.setTargetAtTime(muted ? 0 : 0.012 + level * 0.045, t, 0.05);
-      } catch {
-        /* ignore */
-      }
-    },
-    chargeStop() {
-      if (!charge || !ctx) return;
-      try {
-        const { o, g } = charge;
-        charge = null;
-        const t = ctx.currentTime;
-        g.gain.cancelScheduledValues(t);
-        g.gain.setTargetAtTime(0.0001, t, 0.03);
-        const end = t + 0.12;
-        o.stop(end);
-        track(o, g, end);
-      } catch {
-        charge = null;
-      }
     },
     blast() {
       noise({ dur: 0.28, gain: 0.32, freq: 280, type: "lowpass" });

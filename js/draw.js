@@ -1098,26 +1098,27 @@ function drawLives(ctx, lives, x, y) {
 function drawHUD(ctx, state) {
   const score = String(state.score).padStart(8, "0");
   const high = String(state.high).padStart(8, "0");
-  label(ctx, "SCORE", 16, 12, 11, "#9fd0e2");
-  label(ctx, score, 68, 8, 18, "#f4fbff");
-  label(ctx, `x${state.multiplier}`, 188, 10, 16, state.multiplier > 1 ? "#ffd56a" : "#9fb4c0");
-  label(ctx, "HI", 16, 36, 11, "#9fd0e2");
-  label(ctx, high, 42, 32, 16, "#f4fbff");
-  label(ctx, "LIVES", 200, 36, 11, "#9fd0e2");
-  drawLives(ctx, state.lives, 258, 48);
+  const top = 76;
+  label(ctx, "SCORE", 16, top + 4, 11, "#9fd0e2");
+  label(ctx, score, 68, top, 18, "#f4fbff");
+  label(ctx, `x${state.multiplier}`, 188, top + 2, 16, state.multiplier > 1 ? "#ffd56a" : "#9fb4c0");
+  label(ctx, "HI", 16, top + 28, 11, "#9fd0e2");
+  label(ctx, high, 42, top + 24, 16, "#f4fbff");
+  label(ctx, "LIVES", 200, top + 28, 11, "#9fd0e2");
+  drawLives(ctx, state.lives, 258, top + 40);
   label(ctx, VERSION, 16, H - 128, 11, "#7f9eac");
-  label(ctx, `STAGE ${state.stage || 1}`, 330, 14, 12, (state.stage || 1) === 2 ? "#ffd7a8" : "#9fd0e2");
+  label(ctx, `STAGE ${state.stage || 1}`, 330, top + 6, 12, (state.stage || 1) === 2 ? "#ffd7a8" : "#9fd0e2");
   drawBars(ctx, state);
 
   if (state.boss && state.boss.state !== "dead") {
     const b = state.boss;
     const bw = W - 36;
     const bx = 18;
-    label(ctx, b.name || "IRON ALBATROSS", W / 2, 62, 12, "#ffd0b0", "center");
-    bar(ctx, bx, 80, bw - 28, 12, b.coreHp / b.coreMax, b.turrets.every((t) => !t.alive) ? "#ff9a3a" : "#ff5a4a");
+    label(ctx, b.name || "IRON ALBATROSS", W / 2, top + 54, 12, "#ffd0b0", "center");
+    bar(ctx, bx, top + 72, bw - 28, 12, b.coreHp / b.coreMax, b.turrets.every((t) => !t.alive) ? "#ff9a3a" : "#ff5a4a");
     b.turrets.forEach((t, i) => {
       ctx.fillStyle = t.alive ? "#ffe08a" : "#3a2a28";
-      ctx.fillRect(bx + bw - 22, 80 + i * 5, 10, 3);
+      ctx.fillRect(bx + bw - 22, top + 72 + i * 5, 10, 3);
     });
   }
 }
@@ -1127,7 +1128,7 @@ function drawBanner(ctx, state) {
   const a = Math.min(1, state.banner.t * 2, (state.banner.max - state.banner.t) * 4 + 0.2);
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, a));
-  label(ctx, state.banner.text, W / 2, 132, state.banner.text === "WARNING!" ? 48 : 28, "#ffe27a", "center");
+  label(ctx, state.banner.text, W / 2, 188, state.banner.text === "WARNING!" ? 48 : 28, "#ffe27a", "center");
   ctx.restore();
 }
 
@@ -1177,8 +1178,9 @@ function drawTitle(ctx, state) {
     "ARROWS / WASD MOVE",
     "Z J SPACE RAPID FIRE",
     "X K SHIFT WHEN LOOP IS READY",
-    "DRAG TO FLY  ·  AUTO-FIRE",
+    "DRAG TO STEER  ·  AUTO-FIRE",
     "LOOP GLOWS READY · TAP TO ROLL",
+    "PAUSE IN THE HUD · TAP TO RESUME",
     "GAMEPAD STICK + A / B",
   ];
   lines.forEach((line, i) => label(ctx, line, W / 2, 312 + i * 28, 16, "#d5eaf3", "center"));
@@ -1206,13 +1208,6 @@ function drawBridge(ctx, state) {
   label(ctx, `CHAIN x${state.multiplier}   LIVES ${state.lives}`, W / 2, 376, 20, "#ffd56a", "center");
   label(ctx, `WINGMEN ${state.wingmen.length}   S${state.weapon || 1}`, W / 2, 414, 20, "#9ee7ff", "center");
   label(ctx, stage >= 2 ? "NIGHT STORM AHEAD" : "SUNSET HARBOR AHEAD", W / 2, 468, 18, "#ffd7a8", "center");
-}
-
-function drawPause(ctx) {
-  ctx.fillStyle = "rgba(2, 8, 12, 0.45)";
-  ctx.fillRect(0, 0, W, H);
-  label(ctx, "PAUSED", W / 2, H / 2 - 36, 52, "#f4fbff", "center");
-  label(ctx, "P OR ESC TO RESUME", W / 2, H / 2 + 32, 20, "#ffd56a", "center");
 }
 
 function placePlane(ctx, e, draw) {
@@ -1386,7 +1381,10 @@ export function render(ctx, state) {
     drawWarning(ctx, state);
   }
   if (state.phase === "bridge") drawBridge(ctx, state);
-  if (state.paused && state.phase === "play") drawPause(ctx);
+  if (state.paused && state.phase === "play") {
+    ctx.fillStyle = "rgba(2, 8, 12, 0.28)";
+    ctx.fillRect(0, 0, W, H);
+  }
   if (state.phase === "title") drawTitle(ctx, state);
   if (state.phase === "clear" || state.phase === "over") drawEnd(ctx, state);
 }
