@@ -19,7 +19,7 @@ Open [http://127.0.0.1:8742](http://127.0.0.1:8742). ES modules need a local ser
 | Move | Arrow keys or WASD | Left stick or D-pad | Drag anywhere. The fighter moves by the drag delta and does not jump to the tap point |
 | Fire | Z, J, or Space (hold for rapid fire) | A | Auto-fire is on for touch, so steering is enough |
 | Spread | Collect an S pickup. S1 twin, S2 three-way, S3 five-way. A hit drops one level | — | Same |
-| Loop | X, K, or Shift when the gauge is full | B when the gauge is full | Bottom-right LOOP button when it says READY |
+| Loop | X, K, or Shift when the gauge is full | B when the gauge is full | Bottom-center LOOP button when it says READY |
 | Auto-fire | — | — | On by default. AUTO-FIRE toggles it |
 | Pause | P or Esc | Start or Select | PAUSE in the HUD. Tap RESUME, the overlay, or press P |
 | Mute | M, or the SOUND button | — | SOUND |

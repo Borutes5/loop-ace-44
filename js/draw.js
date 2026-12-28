@@ -1058,10 +1058,20 @@ function drawStorm(ctx, state) {
   }
 }
 
+function touchHud() {
+  return typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse), (max-width: 860px)").matches;
+}
+
 function drawBars(ctx, state) {
+  const ready = state.loop >= 0.999;
+  const weapon = `S${state.weapon || 1}`;
+  const weaponFill = (state.weapon || 1) > 1 ? "#9ee7ff" : "#9fd0e2";
+  if (touchHud()) {
+    label(ctx, weapon, W - 16, H - 148, 12, weaponFill, "right");
+    return;
+  }
   const x = 16;
   const y = H - 108;
-  const ready = state.loop >= 0.999;
   label(ctx, "LOOP", x, y, 11, ready ? "#fff1c4" : "#d7f6ff");
   bar(ctx, x + 48, y + 1, 120, 12, state.loop, ready ? "#fff6d0" : "#3ec2ff");
   if (ready) {
@@ -1070,7 +1080,7 @@ function drawBars(ctx, state) {
     ctx.lineWidth = 2;
     ctx.strokeRect(x + 46, y - 1, 124, 16);
   }
-  label(ctx, `S${state.weapon || 1}`, x + 178, y, 12, (state.weapon || 1) > 1 ? "#9ee7ff" : "#9fd0e2");
+  label(ctx, weapon, x + 178, y, 12, weaponFill);
 }
 
 function bar(ctx, x, y, w, h, t, color) {
@@ -1106,7 +1116,7 @@ function drawHUD(ctx, state) {
   label(ctx, high, 42, top + 24, 16, "#f4fbff");
   label(ctx, "LIVES", 200, top + 28, 11, "#9fd0e2");
   drawLives(ctx, state.lives, 258, top + 40);
-  label(ctx, VERSION, 16, H - 128, 11, "#7f9eac");
+  label(ctx, VERSION, 16, touchHud() ? H - 148 : H - 128, 11, "#7f9eac");
   label(ctx, `STAGE ${state.stage || 1}`, 330, top + 6, 12, (state.stage || 1) === 2 ? "#ffd7a8" : "#9fd0e2");
   drawBars(ctx, state);
 

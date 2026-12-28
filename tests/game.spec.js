@@ -242,7 +242,7 @@ test("stage 1 plays at 60fps through wingmen, boss, clear, and game over", async
   expect(harbor.lives).toBe(carried.lives);
   expect(harbor.weapon).toBe(carried.weapon);
   expect(harbor.wingmen).toBe(carried.wingmen);
-  expect(harbor.version).toBe("v0.7");
+  expect(harbor.version).toBe("v0.8");
   await expect(page.locator("#btn-again")).toBeHidden();
 
   await page.evaluate(() => window.__ACE.advance(12));
@@ -371,7 +371,7 @@ test("stage 1 plays at 60fps through wingmen, boss, clear, and game over", async
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("charged loop starts full, blocks until recharged, and the button sits in the thumb zone", async ({ page }) => {
+test("charged loop starts full, blocks until recharged, and the button is centered", async ({ page }) => {
   test.setTimeout(30000);
   const errors = [];
   page.on("pageerror", (err) => errors.push(String(err)));
@@ -384,7 +384,7 @@ test("charged loop starts full, blocks until recharged, and the button sits in t
   await page.waitForFunction(() => window.__ACE && window.__ACE.snapshot().phase === "title");
   expect(await page.locator("#btn-fire").count()).toBe(0);
   const version = await page.evaluate(() => window.__ACE.snapshot().version);
-  expect(version).toBe("v0.7");
+  expect(version).toBe("v0.8");
   expect(await page.title()).toBe("Loop Ace '44");
   expect(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute("content")).toBe("Loop Ace '44");
   await expect(page.locator("#btn-mute")).toBeVisible();
@@ -400,17 +400,22 @@ test("charged loop starts full, blocks until recharged, and the button sits in t
   const loop = await page.locator("#btn-loop").boundingBox();
   expect(loop.width).toBeGreaterThanOrEqual(44);
   expect(loop.height).toBeGreaterThanOrEqual(44);
-  expect(loop.x + loop.width).toBeGreaterThan(stage.x + stage.width * 0.7);
+  expect(Math.abs((loop.x + loop.width / 2) - (stage.x + stage.width / 2))).toBeLessThan(8);
   const stageGap = (stage.y + stage.height) - (loop.y + loop.height);
   expect(stageGap).toBeGreaterThanOrEqual(8);
   expect(stageGap).toBeLessThan(40);
   expect(loop.y).toBeGreaterThan(stage.y + stage.height * 0.7);
   const spawn = await page.evaluate(() => window.__ACE.snapshot().player);
   const canvas = await page.locator("#game").boundingBox();
-  const spawnX = canvas.x + (spawn.x / 540) * canvas.width;
   const spawnY = canvas.y + (spawn.y / 960) * canvas.height;
   expect(spawnY + 28).toBeLessThan(loop.y);
-  expect(spawnX + 36).toBeLessThan(loop.x);
+  const hud = {
+    x: canvas.x,
+    y: canvas.y + (800 / 960) * canvas.height,
+    width: canvas.width,
+    height: (28 / 960) * canvas.height,
+  };
+  expect(hud.y + hud.height).toBeLessThan(loop.y);
 
   await page.screenshot({ path: "/opt/cursor/artifacts/loop-ace-v03-center-loop.png" });
 

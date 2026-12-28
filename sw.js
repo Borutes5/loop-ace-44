@@ -1,4 +1,4 @@
-const CACHE = "loop-ace-44-v0.7";
+const CACHE = "loop-ace-44-v0.8";
 const SHELL = [
   "./",
   "./index.html",
