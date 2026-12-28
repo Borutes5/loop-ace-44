@@ -45,6 +45,9 @@ function hideHint() {
 function syncRotatePrompt() {
   const landscape = window.matchMedia("(orientation: landscape) and (max-height: 540px)").matches;
   rotatePrompt.hidden = !landscape;
+  if (landscape && game.state.phase === "play" && game.state.deathTimer <= 0) {
+    setPaused(true);
+  }
 }
 
 function setPaused(paused) {
@@ -57,7 +60,10 @@ window.addEventListener("touchstart", unlock, { capture: true, passive: true });
 window.addEventListener("pointerdown", unlock, { capture: true, passive: true });
 window.addEventListener("mousedown", unlock, { capture: true, passive: true });
 window.addEventListener("keydown", unlock, { capture: true });
-window.addEventListener("resize", fitCanvas);
+window.addEventListener("resize", () => {
+  fitCanvas();
+  syncRotatePrompt();
+});
 window.addEventListener("orientationchange", () => {
   fitCanvas();
   syncRotatePrompt();
@@ -131,7 +137,7 @@ btnAgain.addEventListener("click", () => {
 });
 
 canvas.addEventListener("pointerdown", (e) => {
-  hideHint();
+  if (game.state.phase === "play") hideHint();
   if (game.state.paused && game.state.phase === "play") {
     e.preventDefault();
     e.stopPropagation();

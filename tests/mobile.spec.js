@@ -81,10 +81,12 @@ test.describe("iPhone 14 Pro Max 430x932 DPR 3", () => {
     expect(dpr.width).toBe(1080);
     expect(dpr.height).toBe(1920);
 
-    await page.keyboard.press("Space");
+    const canvasBox = await page.locator("#game").boundingBox();
+    await page.touchscreen.tap(canvasBox.x + canvasBox.width * 0.5, canvasBox.y + canvasBox.height * 0.55);
     await page.waitForFunction(() => window.__ACE.snapshot().phase === "play");
     await expect(page.locator("#btn-pause")).toBeVisible();
     await expect(page.locator("#touch-hint")).toBeVisible();
+    await expect(page.locator("#touch-hint")).toContainText("DRAG ANYWHERE TO STEER");
     await assertHudLayout(page);
 
     const steered = await page.evaluate(async () => {
@@ -247,4 +249,11 @@ test("narrow landscape asks to rotate back to portrait", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#rotate-prompt")).toBeVisible();
   await expect(page.locator("#rotate-prompt")).toContainText("ROTATE TO PORTRAIT");
+  await page.setViewportSize({ width: 430, height: 932 });
+  await page.locator("#game").focus();
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => window.__ACE.snapshot().phase === "play");
+  await page.setViewportSize({ width: 932, height: 430 });
+  await expect(page.locator("#rotate-prompt")).toBeVisible();
+  await page.waitForFunction(() => window.__ACE.snapshot().paused === true);
 });

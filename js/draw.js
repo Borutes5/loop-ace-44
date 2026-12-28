@@ -1171,9 +1171,7 @@ function drawTitle(ctx, state) {
   label(ctx, "SOLARA SEA PATROL", W / 2, 158, 20, "#ffd56a", "center");
   label(ctx, "STAGE 1", W / 2, 190, 22, "#9fd0e2", "center");
   label(ctx, VERSION, W / 2, 220, 16, "#7f9eac", "center");
-  if (Math.sin(state.anim * 5) > -0.2) {
-    label(ctx, "PRESS FIRE OR TAP TO START", W / 2, 258, 20, "#fff1c4", "center");
-  }
+  label(ctx, "TAP TO START", W / 2, 258, 22, "#fff1c4", "center");
   const lines = [
     "ARROWS / WASD MOVE",
     "Z J SPACE RAPID FIRE",
