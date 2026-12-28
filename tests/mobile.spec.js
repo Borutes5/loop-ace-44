@@ -46,18 +46,20 @@ async function assertHudLayout(page) {
   }
 
   const hud = canvasBand(canvas, 74, 72);
-  const loopBar = canvasRect(canvas, 16, 852, 180, 18);
+  const lowerHud = canvasBand(canvas, 808, 24);
   const spawn = canvasRect(canvas, player.x - 28, player.y - 24, 56, 48);
 
   expect(hint.y).toBeGreaterThanOrEqual(hud.y + hud.height - 1);
   expect(overlaps(hint, hud)).toBeFalsy();
   expect(overlaps(pause, hud)).toBeFalsy();
   expect(overlaps(mute, hud)).toBeFalsy();
-  expect(overlaps(loop, loopBar)).toBeFalsy();
+  expect(overlaps(loop, lowerHud)).toBeFalsy();
   expect(overlaps(loop, spawn)).toBeFalsy();
   expect(overlaps(auto, loop)).toBeFalsy();
-  expect(loop.x).toBeGreaterThan(stage.x + stage.width * 0.55);
+  expect(Math.abs((loop.x + loop.width / 2) - (stage.x + stage.width / 2))).toBeLessThan(8);
   expect(loop.y).toBeGreaterThan(stage.y + stage.height * 0.7);
+  expect(loop.height).toBeGreaterThanOrEqual(44);
+  expect(spawn.y + spawn.height).toBeLessThan(loop.y);
 }
 
 test.describe("iPhone 14 Pro Max 430x932 DPR 3", () => {
@@ -67,10 +69,13 @@ test.describe("iPhone 14 Pro Max 430x932 DPR 3", () => {
     test.setTimeout(45000);
     const errors = [];
     page.on("pageerror", (err) => errors.push(String(err)));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
 
     await page.goto("/");
     await page.waitForFunction(() => window.__ACE && window.__ACE.snapshot().phase === "title");
-    expect(await page.evaluate(() => window.__ACE.snapshot().version)).toBe("v0.7");
+    expect(await page.evaluate(() => window.__ACE.snapshot().version)).toBe("v0.8");
     await expect(page.locator("#btn-loop")).toBeHidden();
     const dpr = await page.evaluate(() => ({
       ratio: window.devicePixelRatio,
@@ -88,6 +93,7 @@ test.describe("iPhone 14 Pro Max 430x932 DPR 3", () => {
     await expect(page.locator("#touch-hint")).toBeVisible();
     await expect(page.locator("#touch-hint")).toContainText("DRAG ANYWHERE TO STEER");
     await assertHudLayout(page);
+    await page.screenshot({ path: "/opt/cursor/artifacts/loop-ace-v08-iphone-play.png" });
 
     const steered = await page.evaluate(async () => {
       const canvas = document.getElementById("game");
@@ -173,6 +179,68 @@ test.describe("iPhone 14 Pro Max 430x932 DPR 3", () => {
     expect(Math.abs(relative.retapDx)).toBeLessThan(1.5);
     expect(Math.abs(relative.retapDy)).toBeLessThan(1.5);
 
+    const loopTap = await page.evaluate(async () => {
+      const canvas = document.getElementById("game");
+      const rect = canvas.getBoundingClientRect();
+      const loop = document.getElementById("btn-loop").getBoundingClientRect();
+      const before = window.__ACE.snapshot().player;
+      const startX = rect.left + rect.width * 0.28;
+      const startY = rect.top + rect.height * 0.42;
+      const point = (type, x, y) => {
+        canvas.dispatchEvent(new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 5,
+          pointerType: "touch",
+          clientX: x,
+          clientY: y,
+          isPrimary: true,
+          button: 0,
+          buttons: type === "pointerup" ? 0 : 1,
+        }));
+      };
+      point("pointerdown", startX, startY);
+      point("pointermove", startX + 24, startY);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const steered = window.__ACE.snapshot().player;
+      document.getElementById("btn-loop").dispatchEvent(new PointerEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 6,
+        pointerType: "touch",
+        clientX: loop.left + loop.width / 2,
+        clientY: loop.top + loop.height / 2,
+        isPrimary: false,
+        button: 0,
+        buttons: 1,
+      }));
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const afterLoop = window.__ACE.snapshot();
+      const waitUntil = performance.now() + 2000;
+      while (window.__ACE.snapshot().looping && performance.now() < waitUntil) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      const afterRoll = window.__ACE.snapshot().player;
+      point("pointermove", startX + 48, startY);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const afterDrag = window.__ACE.snapshot().player;
+      point("pointerup", startX + 48, startY);
+      return {
+        steerDx: steered.x - before.x,
+        jumpDx: afterLoop.player.x - steered.x,
+        jumpDy: afterLoop.player.y - steered.y,
+        continueDx: afterDrag.x - afterRoll.x,
+        loops: afterLoop.stats.loops,
+        looping: afterLoop.looping,
+      };
+    });
+    expect(loopTap.steerDx).toBeGreaterThan(8);
+    expect(Math.abs(loopTap.jumpDx)).toBeLessThan(2);
+    expect(Math.abs(loopTap.jumpDy)).toBeLessThan(2);
+    expect(loopTap.continueDx).toBeGreaterThan(8);
+    expect(loopTap.loops).toBeGreaterThanOrEqual(1);
+    expect(loopTap.looping).toBeTruthy();
+
     await page.locator("#btn-pause").click();
     await page.waitForFunction(() => window.__ACE.snapshot().paused === true);
     await expect(page.locator("#pause-ui")).toBeVisible();
@@ -224,7 +292,7 @@ test.describe("iPhone 14 Pro Max 430x932 DPR 3", () => {
     await context.setOffline(true);
     await page.reload();
     await page.waitForFunction(() => window.__ACE && window.__ACE.snapshot().phase === "title");
-    expect(await page.evaluate(() => window.__ACE.snapshot().version)).toBe("v0.7");
+    expect(await page.evaluate(() => window.__ACE.snapshot().version)).toBe("v0.8");
     await expect(page.locator("#game")).toBeVisible();
     await context.setOffline(false);
   });
@@ -233,7 +301,12 @@ test.describe("iPhone 14 Pro Max 430x932 DPR 3", () => {
 test.describe("iPad Air 820x1180", () => {
   test.use({ viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, hasTouch: true });
 
-  test("HUD chrome stays off the playfield and LOOP stays in the thumb zone", async ({ page }) => {
+  test("HUD chrome stays off the playfield and LOOP stays centered", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (err) => errors.push(String(err)));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
     await startPlay(page);
     await expect(page.locator("#btn-loop")).toBeVisible();
     await assertHudLayout(page);
@@ -241,6 +314,7 @@ test.describe("iPad Air 820x1180", () => {
     expect(canvas.height).toBeGreaterThan(1000);
     const dpr = await page.evaluate(() => document.getElementById("game").width);
     expect(dpr).toBe(1080);
+    expect(errors, errors.join("\n")).toEqual([]);
   });
 });
 

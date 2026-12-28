@@ -120,6 +120,7 @@ function paintLoopButton() {
 btnLoop.addEventListener("pointerdown", (e) => {
   unlock();
   e.preventDefault();
+  e.stopPropagation();
   input.pulseLoop();
 });
 
