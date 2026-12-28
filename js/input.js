@@ -1,4 +1,4 @@
-import { clamp } from "./config.js";
+import { H, W, clamp } from "./config.js";
 
 const FIRE_CODES = new Set(["KeyZ", "KeyJ", "Space"]);
 const LOOP_CODES = new Set(["KeyX", "KeyK", "ShiftLeft", "ShiftRight"]);
@@ -33,15 +33,17 @@ export function createInput(canvas, unlock = () => {}) {
   let auto = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
   let btnFire = false;
   let manualLive = false;
-  let touch = null;
   let touchId = null;
-  const latches = { loop: false, start: false };
+  let lastPtr = null;
+  let dragDx = 0;
+  let dragDy = 0;
+  const latches = { loop: false, pause: false, start: false };
 
   function canvasPos(e) {
     const r = canvas.getBoundingClientRect();
     return {
-      x: ((e.clientX - r.left) * canvas.width) / r.width,
-      y: ((e.clientY - r.top) * canvas.height) / r.height,
+      x: ((e.clientX - r.left) * W) / r.width,
+      y: ((e.clientY - r.top) * H) / r.height,
     };
   }
 
@@ -96,8 +98,10 @@ export function createInput(canvas, unlock = () => {}) {
   window.addEventListener("blur", () => {
     held.clear();
     btnFire = false;
-    touch = null;
     touchId = null;
+    lastPtr = null;
+    dragDx = 0;
+    dragDy = 0;
   });
 
   canvas.addEventListener("pointerdown", (e) => {
@@ -105,19 +109,21 @@ export function createInput(canvas, unlock = () => {}) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     canvas.focus({ preventScroll: true });
     if (e.pointerType === "touch" || e.pointerType === "pen") {
+      if (touchId !== null) return;
       auto = true;
-      const p = canvasPos(e);
       touchId = e.pointerId;
+      lastPtr = canvasPos(e);
       try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
-      touch = { x: p.x, y: p.y - 55 };
       e.preventDefault();
     }
   });
 
   canvas.addEventListener("pointermove", (e) => {
-    if (touchId !== e.pointerId) return;
+    if (touchId !== e.pointerId || !lastPtr) return;
     const p = canvasPos(e);
-    touch = { x: p.x, y: p.y - 55 };
+    dragDx += p.x - lastPtr.x;
+    dragDy += p.y - lastPtr.y;
+    lastPtr = p;
   });
 
   function endPointer(e) {
@@ -125,16 +131,16 @@ export function createInput(canvas, unlock = () => {}) {
       latches.start = true;
     }
     if (touchId === e.pointerId) {
-      touch = null;
       touchId = null;
+      lastPtr = null;
     }
   }
 
   canvas.addEventListener("pointerup", endPointer);
   canvas.addEventListener("pointercancel", (e) => {
     if (touchId === e.pointerId) {
-      touch = null;
       touchId = null;
+      lastPtr = null;
     }
   });
 
@@ -148,12 +154,18 @@ export function createInput(canvas, unlock = () => {}) {
     pulseLoop() {
       latches.loop = true;
     },
+    pulsePause() {
+      latches.pause = true;
+    },
     toggleAuto() {
       auto = !auto;
       return auto;
     },
     get auto() {
       return auto;
+    },
+    get steering() {
+      return touchId !== null;
     },
     sample() {
       const pad = readPad();
@@ -165,7 +177,7 @@ export function createInput(canvas, unlock = () => {}) {
       if (has(held, DOWN_CODES)) my += 1;
       mx = clamp(mx + pad.ax, -1, 1);
       my = clamp(my + pad.ay, -1, 1);
-      if (touch) {
+      if (touchId !== null) {
         mx = 0;
         my = 0;
       }
@@ -185,6 +197,7 @@ export function createInput(canvas, unlock = () => {}) {
       if (manual && !prev.manual) edges.firePressed = true;
       if (!manual && prev.manual) edges.fireReleased = true;
       if (latches.loop) edges.loop = true;
+      if (latches.pause) edges.pause = true;
       if (latches.start) edges.start = true;
 
       prev.loop = loopDown;
@@ -194,6 +207,7 @@ export function createInput(canvas, unlock = () => {}) {
       prev.start = startDown;
       manualLive = manual;
       latches.loop = false;
+      latches.pause = false;
       latches.start = false;
     },
     consume() {
@@ -202,7 +216,7 @@ export function createInput(canvas, unlock = () => {}) {
         ay,
         fire: manualLive || auto,
         manual: manualLive,
-        touch,
+        touch: (touchId !== null || dragDx !== 0 || dragDy !== 0) ? { dx: dragDx, dy: dragDy } : null,
         loop: edges.loop,
         pause: edges.pause,
         mute: edges.mute,
@@ -212,6 +226,8 @@ export function createInput(canvas, unlock = () => {}) {
         auto,
       };
       edges = blankEdges();
+      dragDx = 0;
+      dragDy = 0;
       return packet;
     },
   };

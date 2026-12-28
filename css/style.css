@@ -57,15 +57,25 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-#btn-mute {
+#btn-mute,
+#btn-pause {
   position: absolute;
+  z-index: 4;
+  min-width: 72px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+#btn-mute {
   top: max(8px, env(safe-area-inset-top));
   right: max(8px, env(safe-area-inset-right));
-  z-index: 4;
-  min-width: 64px;
-  height: 28px;
-  padding: 0 8px;
-  font-size: 12px;
+}
+
+#btn-pause {
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
 }
 
 #btn-mute[aria-pressed="true"] {
@@ -78,10 +88,10 @@ button:focus-visible {
 }
 
 #touch-hint {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: max(12px, env(safe-area-inset-top));
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: calc(100% * 150 / 960);
   margin: 0;
   z-index: 3;
   pointer-events: none;
@@ -92,19 +102,25 @@ button:focus-visible {
   text-shadow: 0 1px 2px #000;
 }
 
+#touch-hint.is-hidden {
+  display: none;
+}
+
 #btn-auto,
 #btn-loop {
-  position: fixed;
+  position: absolute;
   z-index: 4;
   pointer-events: auto;
 }
 
 #btn-loop {
   --charge: 1;
-  left: calc(50% - 54px);
-  bottom: max(14px, env(safe-area-inset-bottom));
-  width: 108px;
-  height: 108px;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: 96px;
+  height: 96px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 50%;
   border-width: 3px;
   display: flex;
@@ -164,17 +180,64 @@ button:focus-visible {
 }
 
 #btn-auto {
-  right: max(18px, env(safe-area-inset-right));
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 104px);
-  min-width: 84px;
-  height: 36px;
-  padding: 0 8px;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  min-width: 96px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 10px;
   font-size: 11px;
 }
 
 #btn-auto[aria-pressed="true"] {
   background: #f0d060;
   color: #1a1202;
+}
+
+#pause-ui {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(2, 8, 12, 0.82);
+  padding: 24px;
+}
+
+#pause-ui[hidden] {
+  display: none;
+}
+
+.pause-title {
+  margin: 0;
+  font-size: 42px;
+  letter-spacing: 0.12em;
+  color: #f4fbff;
+}
+
+.pause-copy {
+  margin: 0 0 8px;
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  color: #ffd56a;
+}
+
+#btn-resume,
+#btn-restart {
+  min-width: 220px;
+  min-height: 48px;
+  height: 52px;
+  padding: 0 18px;
+  font-size: 20px;
+}
+
+#btn-resume {
+  background: #f0d060;
+  color: #1a1202;
+  border-color: #fff1c2;
 }
 
 #btn-again {
@@ -193,7 +256,11 @@ button:focus-visible {
 }
 
 #btn-loop:active,
-#btn-auto:active {
+#btn-auto:active,
+#btn-pause:active,
+#btn-mute:active,
+#btn-resume:active,
+#btn-restart:active {
   transform: scale(0.96);
 }
 
@@ -201,7 +268,57 @@ button:focus-visible {
   transform: translate(-50%, -50%) scale(0.98);
 }
 
+#rotate-prompt {
+  display: none;
+}
+
+#stage[data-phase="title"] #btn-loop,
+#stage[data-phase="title"] #btn-auto,
+#stage[data-phase="title"] #btn-pause,
+#stage[data-phase="title"] #touch-hint,
+#stage[data-phase="over"] #btn-loop,
+#stage[data-phase="clear"] #btn-loop,
+#stage[data-phase="over"] #btn-pause,
+#stage[data-phase="clear"] #btn-pause,
+#stage[data-paused="true"] #btn-loop,
+#stage[data-paused="true"] #btn-auto,
+#stage[data-paused="true"] #touch-hint {
+  display: none;
+}
+
 @media (pointer: coarse), (max-width: 860px) {
   #touch-ui { display: block; }
-  #btn-mute { top: 8px; right: 8px; }
+  #btn-mute,
+  #btn-pause {
+    top: max(8px, env(safe-area-inset-top));
+  }
+  #btn-mute { right: max(8px, env(safe-area-inset-right)); }
+  #btn-pause { left: max(8px, env(safe-area-inset-left)); }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  #rotate-prompt {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: #01080c;
+    color: #ffe7a8;
+    text-align: center;
+    padding: 24px;
+  }
+  #rotate-prompt[hidden] { display: flex; }
+  #rotate-prompt p {
+    margin: 0;
+    font-size: 28px;
+    letter-spacing: 0.1em;
+  }
+  #rotate-prompt span {
+    color: #9fd0e2;
+    font-size: 16px;
+  }
 }

@@ -8,6 +8,7 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:8742",
     viewport: { width: 430, height: 932 },
     deviceScaleFactor: 1,
+    hasTouch: true,
     launchOptions: {
       args: [
         "--disable-background-timer-throttling",

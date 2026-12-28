@@ -16,12 +16,12 @@ Open [http://127.0.0.1:8742](http://127.0.0.1:8742). ES modules need a local ser
 
 | Action | Keyboard | Gamepad | Touch |
 | --- | --- | --- | --- |
-| Move | Arrow keys or WASD | Left stick or D-pad | Drag anywhere. The fighter sits about 55px above your thumb and follows 1:1 |
+| Move | Arrow keys or WASD | Left stick or D-pad | Drag anywhere. The fighter moves by the drag delta and does not jump to the tap point |
 | Fire | Z, J, or Space (hold for rapid fire) | A | Auto-fire is on for touch, so steering is enough |
 | Spread | Collect an S pickup. S1 twin, S2 three-way, S3 five-way. A hit drops one level | — | Same |
-| Loop | X, K, or Shift when the gauge is full | B when the gauge is full | Center LOOP button when it says READY |
+| Loop | X, K, or Shift when the gauge is full | B when the gauge is full | Bottom-right LOOP button when it says READY |
 | Auto-fire | — | — | On by default. AUTO-FIRE toggles it |
-| Pause | P or Esc | Start or Select | — |
+| Pause | P or Esc | Start or Select | PAUSE in the HUD. Tap RESUME, the overlay, or press P |
 | Mute | M, or the SOUND button | — | SOUND |
 
 The Loop gauge starts full. A loop spins the fighter for a little over a second of invulnerability, wipes enemy bullets, and damages everything on screen. It only triggers at 100%. After that it refills in about six seconds, a little faster when you destroy enemies or collect medals, and it does not refill during the roll itself.
@@ -34,7 +34,7 @@ Gold medals build a score multiplier from 1x to 2x, 4x, and 8x. If a medal leave
 
 Stage 1 runs about a minute of scripted squadrons, gunboats, and bombers, then the Iron Albatross flying wing. Destroy its three turrets, then the armored core. Stage 1 Clear keeps your score, chain, lives, wingmen, spread level, and Loop charge, and continues into Stage 2, Sunset Harbor, then Stage 3, Night Storm Fleet. The run ends when the Storm Leviathan falls.
 
-Medals and pickups always drift down out of the top edge, and they tug toward the fighter when it comes within about a hundred pixels.
+Medals and pickups spawn near the kill, stay inside the playfield, drift down, and tug toward the fighter when it comes within about a hundred pixels. The page can be added to the iPhone Home Screen and reloads offline after the first visit.
 
 ## Tests
 

@@ -165,7 +165,7 @@ export function createGame(audio) {
     releaseAll(state.popups, pools.popup);
     state.player = {
       x: W / 2,
-      y: H - 190,
+      y: H - 210,
       vx: 0,
       vy: 0,
       bank: 0,
@@ -196,7 +196,6 @@ export function createGame(audio) {
     state.banner = null;
     state.flash = 0;
     state.stats = emptyStats();
-    audio.chargeStop();
   }
 
   function noteHigh() {
@@ -317,6 +316,8 @@ export function createGame(audio) {
     const b = take(pools.enemyBullet);
     b.x = x;
     b.y = y;
+    b.px = x;
+    b.py = y;
     b.vx = vx;
     b.vy = vy;
     b.r = r;
@@ -812,7 +813,7 @@ export function createGame(audio) {
     state.pickups.push({
       kind: "S",
       x: clamp(x, 36, W - 36),
-      y: clamp(Math.max(36, y), 36, H * 0.42),
+      y: clamp(y, 48, H - 168),
       vx: 0,
       vy: 150,
       arm: 0.15,
@@ -852,7 +853,7 @@ export function createGame(audio) {
   function spawnW(x, y) {
     state.pickups.push({
       x: clamp(x, 36, W - 36),
-      y: clamp(Math.max(36, y), 36, H * 0.42),
+      y: clamp(y, 48, H - 168),
       vx: 0,
       vy: 150,
       arm: 0.15,
@@ -1025,11 +1026,11 @@ export function createGame(audio) {
     return { x: p.x, y: p.y - 6, r: 9 };
   }
 
-  function hitsPlayer(x, y, r) {
+  function hitsPlayerSwept(px, py, x, y, r) {
     const c = playerCockpit();
-    if (dist(c.x, c.y, x, y) < c.r + r) return "player";
+    if (swept(c.x, c.y, px, py, x, y) < c.r + r) return "player";
     for (const w of state.wingmen) {
-      if (dist(w.x, w.y, x, y) < 11 + r) return "wing";
+      if (swept(w.x, w.y, px, py, x, y) < 11 + r) return "wing";
     }
     return null;
   }
@@ -1042,7 +1043,7 @@ export function createGame(audio) {
     p.loopAge = 0;
     p.invuln = Math.max(p.invuln, LOOP_TIME);
     state.stats.loops += 1;
-    state.enemyBullets = [];
+    releaseAll(state.enemyBullets, pools.enemyBullet);
     for (const e of state.enemies) {
       const dmg = e.kind === "gunboat" || e.kind === "destroyer" || e.kind === "cruiser" ? 18 : e.kind === "bomber" || e.kind === "armor" ? 20 : 99;
       damageEnemy(e, dmg);
@@ -1323,10 +1324,11 @@ export function createGame(audio) {
 
     if (input.touch && p.looping <= 0) {
       const prevX = p.x;
-      p.x = input.touch.x;
-      p.y = input.touch.y;
+      const prevY = p.y;
+      p.x += input.touch.dx || 0;
+      p.y += input.touch.dy || 0;
       p.vx = (p.x - prevX) / Math.max(dt, 0.001);
-      p.vy = 0;
+      p.vy = (p.y - prevY) / Math.max(dt, 0.001);
     } else if (p.looping <= 0) {
       let mx = input.ax;
       let my = input.ay;
@@ -1341,7 +1343,7 @@ export function createGame(audio) {
       p.vy = my * PLAYER_SPEED;
     }
     p.x = clamp(p.x, 28, W - 28);
-    p.y = clamp(p.y, 72, H - 28);
+    p.y = clamp(p.y, 148, H - 156);
     const targetBank = clamp(p.vx / PLAYER_SPEED, -1, 1);
     p.bank += (targetBank - p.bank) * Math.min(1, dt * 10);
 
@@ -1524,11 +1526,13 @@ export function createGame(audio) {
     }
 
     for (const b of state.enemyBullets) {
+      b.px = b.x;
+      b.py = b.y;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       if (b.x < -20 || b.x > W + 30 || b.y < -20 || b.y > H + 20) b.dead = true;
       if (!b.dead) {
-        const hit = hitsPlayer(b.x, b.y, b.r);
+        const hit = hitsPlayerSwept(b.px, b.py, b.x, b.y, b.r);
         if (hit) {
           b.dead = true;
           hurtPlayer(b.x, b.y);
@@ -1691,7 +1695,7 @@ export function createGame(audio) {
     state.bridge = 0;
     if (state.player) {
       state.player.x = W / 2;
-      state.player.y = H - 190;
+      state.player.y = H - 210;
       state.player.invuln = 1.5;
       state.player.looping = 0;
     }
