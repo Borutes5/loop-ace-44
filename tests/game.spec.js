@@ -299,7 +299,7 @@ test("stage 1 plays at 60fps through wingmen, boss, clear, and game over", async
   await expect(page.locator("#btn-again")).toBeVisible();
   await expect(page.locator("#btn-again")).toHaveText("PLAY AGAIN");
 
-  if (await page.locator("#btn-auto").getAttribute("aria-pressed") === "true") {
+  if (await page.locator("#btn-auto").isVisible() && await page.locator("#btn-auto").getAttribute("aria-pressed") === "true") {
     await page.locator("#btn-auto").click();
   }
   await page.locator("#btn-again").click();

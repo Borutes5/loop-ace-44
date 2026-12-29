@@ -334,6 +334,8 @@ button:focus-visible {
 #stage[data-phase="title"] #touch-hint,
 #stage[data-phase="over"] #btn-loop,
 #stage[data-phase="clear"] #btn-loop,
+#stage[data-phase="over"] #btn-auto,
+#stage[data-phase="clear"] #btn-auto,
 #stage[data-phase="over"] #btn-pause,
 #stage[data-phase="clear"] #btn-pause,
 #stage[data-paused="true"] #btn-loop,

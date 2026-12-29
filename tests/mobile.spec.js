@@ -388,7 +388,12 @@ test.describe("Stage 3 Stormfront on iPhone", () => {
     expect(Math.abs(relative.dx)).toBeLessThan(1.5);
     expect(Math.abs(relative.dy)).toBeLessThan(1.5);
 
-    await page.evaluate(() => window.__ACE.advance(44));
+    await page.evaluate(() => window.__ACE.advance(11));
+    const fleet = await page.evaluate(() => window.__ACE.snapshot());
+    expect(fleet.enemies.some((e) => e.kind === "cruiser" || e.kind === "ace" || e.kind === "armor")).toBeTruthy();
+    await page.screenshot({ path: "/opt/cursor/artifacts/loop-ace-v09-iphone-stage3-play.png" });
+
+    await page.evaluate(() => window.__ACE.advance(33));
     await page.waitForFunction(() => {
       const s = window.__ACE.snapshot();
       return s.boss && s.boss.name === "IRON ZEPHYR" && (s.boss.state === "fight" || s.boss.state === "enter");

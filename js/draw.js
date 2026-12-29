@@ -1123,8 +1123,8 @@ function drawStormClouds(ctx, state) {
   const far = state.world * 0.1;
   const near = state.world * 0.22;
   for (const layer of [
-    { parallax: far, alpha: 0.28, scale: 1.15, rim: "rgba(210, 226, 255, 0.55)" },
-    { parallax: near, alpha: 0.42, scale: 0.92, rim: "rgba(236, 244, 255, 0.7)" },
+    { parallax: far, fill: "rgba(78, 92, 132, 0.62)", scale: 1.15, rim: "rgba(214, 230, 255, 0.82)" },
+    { parallax: near, fill: "rgba(108, 124, 168, 0.7)", scale: 0.92, rim: "rgba(244, 250, 255, 0.92)" },
   ]) {
     for (const c of state.scenery.clouds) {
       let sy = c.x - layer.parallax;
@@ -1136,7 +1136,7 @@ function drawStormClouds(ctx, state) {
         const y = sy + puff[1] * c.s * layer.scale;
         const rx = puff[2] * c.s * layer.scale * 1.15;
         const ry = puff[2] * c.s * layer.scale * 0.7;
-        ctx.fillStyle = `rgba(28, 34, 58, ${layer.alpha})`;
+        ctx.fillStyle = layer.fill;
         ctx.beginPath();
         ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
