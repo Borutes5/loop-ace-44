@@ -32,7 +32,9 @@ Mid-stage heavies and the second Red Bonus Squadron also drop an **S** pickup. I
 
 Gold medals build a score multiplier from 1x to 2x, 4x, and 8x. If a medal leaves the screen, the chain drops back to 1x. The best score is stored in `localStorage`.
 
-Stage 1 runs about a minute of scripted squadrons, gunboats, and bombers, then the Iron Albatross flying wing. Destroy its three turrets, then the armored core. Stage 1 Clear keeps your score, chain, lives, wingmen, spread level, and Loop charge, and continues into Stage 2, Sunset Harbor, then Stage 3, Night Storm Fleet. The run ends when the Storm Leviathan falls.
+Stage 1 runs about a minute of scripted squadrons, gunboats, and bombers, then the Iron Albatross flying wing. Destroy its three turrets, then the armored core. Stage 1 Clear keeps your score, chain, lives, wingmen, spread level, and Loop charge, and continues into Stage 2, Sunset Harbor, then Stage 3, Stormfront Skies. Stage 3 brings Interceptor Aces, Twin-Gun Heavy Cruisers, and the Iron Zephyr sky fortress. The run ends on the Mission Complete screen with Final Score, Best Score, Stage Cleared, and Max Combo. The title screen Stage Select pills can start Stage 1, 2, or 3.
+
+Visible version: **v0.9**.
 
 Medals and pickups spawn near the kill, stay inside the playfield, drift down, and tug toward the fighter when it comes within about a hundred pixels. The page can be added to the iPhone Home Screen and reloads offline after the first visit.
 
@@ -41,5 +43,7 @@ Medals and pickups spawn near the kill, stay inside the playfield, drift down, a
 ```bash
 npm install
 npx playwright install chromium
+npm run check
+npm run test:unit
 npm test
 ```

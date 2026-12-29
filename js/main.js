@@ -15,6 +15,8 @@ const btnAgain = document.getElementById("btn-again");
 const btnResume = document.getElementById("btn-resume");
 const btnRestart = document.getElementById("btn-restart");
 const pauseUi = document.getElementById("pause-ui");
+const stageSelect = document.getElementById("stage-select");
+const stagePills = [...stageSelect.querySelectorAll("button[data-stage]")];
 const touchHint = document.getElementById("touch-hint");
 const rotatePrompt = document.getElementById("rotate-prompt");
 
@@ -137,6 +139,24 @@ btnAgain.addEventListener("click", () => {
   game.playAgain();
 });
 
+function paintStageSelect() {
+  const pick = game.state.selectedStage || 1;
+  for (const btn of stagePills) {
+    btn.setAttribute("aria-pressed", String(Number(btn.dataset.stage) === pick));
+  }
+}
+
+for (const btn of stagePills) {
+  btn.addEventListener("pointerdown", (e) => {
+    unlock();
+    e.preventDefault();
+    e.stopPropagation();
+    const n = game.selectStage(btn.dataset.stage);
+    paintStageSelect();
+    game.start(n);
+  });
+}
+
 canvas.addEventListener("pointerdown", (e) => {
   if (game.state.phase === "play") hideHint();
   if (game.state.paused && game.state.phase === "play") {
@@ -220,6 +240,8 @@ function frame(now) {
   const phase = game.state.phase;
   const paused = game.state.paused && phase === "play";
   btnAgain.hidden = !(phase === "over" || phase === "clear");
+  stageSelect.hidden = phase !== "title";
+  if (phase === "title") paintStageSelect();
   btnPause.hidden = phase !== "play" || paused;
   pauseUi.hidden = !paused;
   const muted = audio.muted;
@@ -240,7 +262,8 @@ canvas.focus({ preventScroll: true });
 
 window.__ACE = {
   snapshot: () => game.snapshot(),
-  start: () => game.start(),
+  start: (stage) => game.start(stage),
+  selectStage: (stage) => game.selectStage(stage),
   playAgain: () => game.playAgain(),
   strikeBoss: (amount) => game.strikeBoss(amount),
   advance: (seconds) => game.advance(seconds),

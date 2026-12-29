@@ -33,16 +33,45 @@ export const WAVES_2 = [
   { t: 39.2, type: "boss" },
 ];
 
-/** Stage 3, Night Storm Fleet. Clock restarts when the stage begins. */
+export const STAGE_NAMES = {
+  1: "SOLARA SEA",
+  2: "SUNSET HARBOR",
+  3: "STORMFRONT SKIES",
+};
+
+/** Stage 3 enemy and boss numbers. Tests read these so wave tuning stays honest. */
+export const STAGE3 = {
+  name: "STORMFRONT SKIES",
+  interceptor: { kind: "ace", hp: 2, score: 220, speed: 310 },
+  cruiser: { kind: "cruiser", hp: 38, score: 1400, guns: 2 },
+  boss: {
+    name: "IRON ZEPHYR",
+    subtitle: "SKY FORTRESS",
+    kind: "zephyr",
+    coreHp: 360,
+    segments: 6,
+    phase2At: 0.5,
+    clearBonus: 15000,
+  },
+};
+
+/** Stage 3, Stormfront Skies. Clock restarts when the stage begins. */
 export const WAVES_3 = [
-  { t: 0.5, type: "interceptor", n: 4, y: 220, hp: 2, score: 170 },
-  { t: 4.0, type: "cruiser", y: 300, hp: 32, score: 1000, spread: true },
+  { t: 0.5, type: "interceptor", n: 4, y: 220, hp: STAGE3.interceptor.hp, score: STAGE3.interceptor.score },
+  { t: 4.0, type: "cruiser", y: 300, hp: STAGE3.cruiser.hp, score: STAGE3.cruiser.score, spread: true },
   { t: 8.2, type: "armor", n: 3, y: 240, speed: 78, hp: 9, score: 260 },
   { t: 12.4, type: "red", id: "red-s1", y: 250, n: 5, speed: 120, hp: 2, fireT: 0.7, fireEvery: 1.0, score: 180, spread: true },
-  { t: 16.8, type: "interceptor", n: 5, y: 160, hp: 2, score: 180 },
-  { t: 20.6, type: "cruiser", y: 140, hp: 34, score: 1100 },
+  { t: 16.8, type: "interceptor", n: 5, y: 160, hp: STAGE3.interceptor.hp, score: STAGE3.interceptor.score + 10 },
+  { t: 20.6, type: "cruiser", y: 140, hp: STAGE3.cruiser.hp + 2, score: STAGE3.cruiser.score + 100 },
   { t: 25.2, type: "armor", n: 4, y: 200, speed: 84, hp: 10, score: 280 },
   { t: 29.4, type: "red", id: "red-s2", y: 310, n: 6, speed: 128, hp: 2, fireT: 0.65, fireEvery: 0.9, score: 190 },
-  { t: 35.0, type: "warning" },
-  { t: 38.4, type: "boss" },
+  { t: 33.2, type: "interceptor", n: 4, y: 280, hp: STAGE3.interceptor.hp, score: STAGE3.interceptor.score },
+  { t: 36.4, type: "warning" },
+  { t: 39.6, type: "boss" },
 ];
+
+export function wavesFor(stage) {
+  if (stage === 3) return WAVES_3;
+  if (stage === 2) return WAVES_2;
+  return WAVES;
+}

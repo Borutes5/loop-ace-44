@@ -1,5 +1,5 @@
 import { H, W, VERSION, bossPoint, clamp, dist, angDiff, mulberry32, HISCORE_KEY } from "./config.js";
-import { WAVES, WAVES_2, WAVES_3 } from "./stage.js";
+import { STAGE_NAMES, STAGE3, wavesFor } from "./stage.js";
 
 const LOOP_TIME = 1.2;
 const LOOP_FILL = 6;
@@ -97,8 +97,15 @@ export function createGame(audio) {
     multiplier: 1,
     medalChain: 0,
     maxMultiplier: 1,
+    maxCombo: 0,
     stage: 1,
+    selectedStage: 1,
+    stageCleared: 0,
+    clearBonus: 0,
     bridge: 0,
+    lightning: 0,
+    lightningCue: 0,
+    stormT: 1.2,
     loop: 1,
     weapon: 1,
     hitStop: 0,
@@ -151,8 +158,15 @@ export function createGame(audio) {
     state.multiplier = 1;
     state.medalChain = 0;
     state.maxMultiplier = 1;
+    state.maxCombo = 0;
     state.stage = 1;
+    state.selectedStage = state.selectedStage || 1;
+    state.stageCleared = 0;
+    state.clearBonus = 0;
     state.bridge = 0;
+    state.lightning = 0;
+    state.lightningCue = 0;
+    state.stormT = 1.2;
     state.loop = 1;
     state.weapon = 1;
     state.hitStop = 0;
@@ -248,6 +262,7 @@ export function createGame(audio) {
     const steps = [1, 2, 4, 8];
     state.multiplier = steps[Math.min(3, state.medalChain)];
     if (state.multiplier > state.maxMultiplier) state.maxMultiplier = state.multiplier;
+    if (state.medalChain > state.maxCombo) state.maxCombo = state.medalChain;
     if (state.player) popup(state.player.x, state.player.y - 34, `${state.multiplier}x`, "#ffd56a");
     audio.medal(state.multiplier);
   }
@@ -345,60 +360,65 @@ export function createGame(audio) {
       return;
     }
     if (wave.type === "boss") {
-      if (state.stage === 3) beginLeviathan();
+      if (state.stage === 3) beginZephyr();
       else if (state.stage === 2) beginDreadnought();
       else beginBoss();
       return;
     }
     if (wave.type === "interceptor") {
       const count = wave.n || 4;
+      const speed = STAGE3.interceptor.speed;
       for (let i = 0; i < count; i++) {
-        const lane = clamp((wave.y || 250) + (i - (count - 1) / 2) * 58, 42, W - 42);
+        const fromLeft = i % 2 === 0;
+        const laneY = 36 + i * 18;
         spawnEnemy({
-          kind: "storm",
-          x: lane,
-          y: -24 - i * 28,
-          baseX: lane,
-          vx: 0,
-          vy: 150,
-          hp: wave.hp || 2,
+          kind: "ace",
+          x: fromLeft ? -28 : W + 28,
+          y: -20 - laneY,
+          baseX: fromLeft ? 70 : W - 70,
+          vx: fromLeft ? speed * 0.72 : -speed * 0.72,
+          vy: speed * 0.62,
+          hp: wave.hp || STAGE3.interceptor.hp,
           r: 15,
-          fireT: 6,
-          fireEvery: 6,
-          score: wave.score || 170,
+          fireT: 8,
+          fireEvery: 8,
+          score: wave.score || STAGE3.interceptor.score,
           medals: 1,
           group: null,
           amp: 0,
           freq: 1,
-          pattern: "dive",
-          dive: 0,
-          diveT: 0,
+          pattern: "swoop",
+          swoop: 0,
+          burst: false,
+          fromLeft,
         });
       }
       return;
     }
     if (wave.type === "cruiser") {
-      const x = clamp(wave.y, 80, W - 80);
+      const x = clamp(wave.y, 90, W - 90);
       spawnEnemy({
         kind: "cruiser",
         x,
-        y: -90,
+        y: -100,
         baseX: x,
         vx: 0,
-        vy: 28,
-        hp: wave.hp || 32,
-        r: 36,
-        fireT: 0.9,
-        fireEvery: 1.25,
-        score: wave.score || 1000,
-        medals: 2,
+        vy: 26,
+        hp: wave.hp || STAGE3.cruiser.hp,
+        r: 40,
+        fireT: 0.85,
+        fireEvery: 1.15,
+        score: wave.score || STAGE3.cruiser.score,
+        medals: 3,
         group: null,
         amp: 0,
         freq: 1,
         pattern: "boat",
         turret: Math.PI / 2,
-        turretHp: 18,
-        turretAlive: true,
+        guns: [
+          { ox: -22, oy: -6, hp: 14, alive: true, aim: Math.PI / 2 },
+          { ox: 22, oy: -6, hp: 14, alive: true, aim: Math.PI / 2 },
+        ],
         spread: !!wave.spread,
       });
       return;
@@ -697,48 +717,62 @@ export function createGame(audio) {
     banner("CRIMSON DREADNOUGHT", 1.8);
   }
 
-  function beginLeviathan() {
+  function beginZephyr() {
     state.warningOn = true;
     for (const e of state.enemies) boom(e.x, e.y, 12, false);
     state.enemies = [];
     releaseAll(state.enemyBullets, pools.enemyBullet);
+    const spec = STAGE3.boss;
     state.boss = {
       x: W / 2,
-      y: -70,
+      y: -80,
       state: "enter",
-      name: "STORM LEVIATHAN",
-      kind: "leviathan",
+      name: spec.name,
+      subtitle: spec.subtitle,
+      kind: spec.kind,
       screen: true,
-      enterY: 188,
-      coreHp: 340,
-      coreMax: 340,
+      enterY: 176,
+      coreHp: spec.coreHp,
+      coreMax: spec.coreHp,
+      segments: spec.segments,
+      phase: 1,
       pattern: 0,
       telegraph: 0,
       cooldown: 0.5,
       pending: 0,
       dying: 0,
       explodeT: 0,
+      burstN: 0,
       turrets: [
-        { name: "PORT", ox: -130, oy: -18, hp: 52, max: 52, alive: true, r: 18, aim: Math.PI / 2 },
-        { name: "KEEP", ox: 0, oy: 4, hp: 64, max: 64, alive: true, r: 24, aim: Math.PI / 2 },
-        { name: "STARBOARD", ox: 130, oy: -18, hp: 52, max: 52, alive: true, r: 18, aim: Math.PI / 2 },
+        { name: "PORT", ox: -118, oy: -10, hp: 48, max: 48, alive: true, r: 18, aim: Math.PI / 2 },
+        { name: "CORE L", ox: -36, oy: 10, hp: 40, max: 40, alive: true, r: 16, aim: Math.PI / 2 },
+        { name: "CORE R", ox: 36, oy: 10, hp: 40, max: 40, alive: true, r: 16, aim: Math.PI / 2 },
+        { name: "STARBOARD", ox: 118, oy: -10, hp: 48, max: 48, alive: true, r: 18, aim: Math.PI / 2 },
       ],
     };
-    banner("STORM LEVIATHAN", 1.8);
+    banner("IRON ZEPHYR", 1.8);
   }
 
   function finishBoss() {
     const b = state.boss;
     if (b) b.state = "dead";
+    const stage = state.stage || 1;
+    state.stageCleared = stage;
+    if (stage >= 3) {
+      const bonus = STAGE3.boss.clearBonus + state.lives * 2500 + state.wingmen.length * 2000;
+      state.clearBonus = bonus;
+      addScore(bonus);
+      banner("STAGE CLEAR BONUS", 1.6);
+    }
     noteHigh();
     audio.stageClear();
-    state.banner = null;
-    if ((state.stage || 1) < 3) {
+    if (stage < 3) {
       state.phase = "bridge";
       state.bridge = 2.5;
-      banner(state.stage === 2 ? "STAGE 2 CLEAR" : "STAGE 1 CLEAR", 2.3);
+      banner(stage === 2 ? "STAGE 2 CLEAR" : "STAGE 1 CLEAR", 2.3);
     } else {
       state.phase = "clear";
+      state.banner = null;
     }
   }
 
@@ -1078,7 +1112,7 @@ export function createGame(audio) {
   }
 
   function updateWaves(dt) {
-    const list = state.stage === 3 ? WAVES_3 : state.stage === 2 ? WAVES_2 : WAVES;
+    const list = wavesFor(state.stage || 1);
     while (state.waveIndex < list.length && list[state.waveIndex].t <= state.time) {
       spawnWave(list[state.waveIndex]);
       state.waveIndex += 1;
@@ -1106,10 +1140,15 @@ export function createGame(audio) {
       b.explodeT -= dt;
       b.x = W / 2 + Math.sin(state.anim * 4) * 10;
       if (b.explodeT <= 0) {
-        b.explodeT = 0.1;
+        b.explodeT = b.kind === "zephyr" ? 0.08 : 0.1;
+        b.burstN = (b.burstN || 0) + 1;
         boom(b.x + (Math.random() - 0.5) * 180, b.y + (Math.random() - 0.5) * 120, 18 + Math.random() * 16, true);
-        if (Math.random() > 0.45) {
+        if (Math.random() > 0.45 || b.kind === "zephyr") {
           boom(b.x + (Math.random() - 0.5) * 90, b.y + (Math.random() - 0.5) * 70, 12, true);
+        }
+        if (b.kind === "zephyr" && b.burstN % 3 === 0) {
+          boom(b.x - 90, b.y + 8, 16, true);
+          boom(b.x + 90, b.y + 8, 16, true);
         }
         audio.bossBoom();
         shake(8);
@@ -1131,6 +1170,12 @@ export function createGame(audio) {
     }
     b.coreFlash = Math.max(0, (b.coreFlash || 0) - dt);
     const ratio = b.coreHp / b.coreMax;
+    if (b.kind === "zephyr" && b.state === "fight" && b.phase === 1 && ratio <= STAGE3.boss.phase2At) {
+      b.phase = 2;
+      banner("PHASE 2  ·  TWIN CORES", 1.5);
+      audio.siren();
+      shake(8);
+    }
     if (b.state === "fight" && ratio < 0.5) {
       b.smokeT = (b.smokeT || 0) - dt;
       if (b.smokeT <= 0) {
@@ -1150,38 +1195,33 @@ export function createGame(audio) {
     }
     b.cooldown -= dt;
     if (b.cooldown <= 0) {
-      b.pending = b.pattern % 3;
-      b.telegraph = 0.62;
+      b.pending = b.kind === "zephyr" ? (b.phase === 2 ? 1 : 0) : b.pattern % 3;
+      b.telegraph = b.kind === "zephyr" ? 0.72 : 0.62;
     }
   }
 
   function fireBossPattern(kind) {
     const b = state.boss;
     const p = state.player;
-    if (b.kind === "leviathan") {
-      if (kind === 0) {
-        for (const ox of [-130, 130]) {
-          for (let row = 0; row < 2; row++) {
-            for (let i = -1; i <= 1; i++) {
-              const a = Math.PI / 2 + i * 0.18;
-              eBullet(b.x + ox, b.y + 8 + row * 14, Math.cos(a) * (230 + row * 20), Math.sin(a) * (230 + row * 20), 5);
-            }
+    if (b.kind === "zephyr") {
+      if (b.phase === 2 || kind === 1) {
+        for (const ox of [-36, 36]) {
+          const ang = Math.atan2(p.y - (b.y + 18), p.x - (b.x + ox));
+          for (let i = -2; i <= 2; i++) {
+            const a = ang + i * 0.12;
+            eBullet(b.x + ox, b.y + 22, Math.cos(a) * 270, Math.sin(a) * 270, 4.8);
           }
         }
         return;
       }
-      if (kind === 1) {
-        const ang = Math.atan2(p.y - b.y, p.x - b.x);
-        for (let i = -2; i <= 2; i++) {
-          const a = ang + i * 0.1;
-          eBullet(b.x, b.y + 20, Math.cos(a) * 280, Math.sin(a) * 280, 4.8);
-        }
-        return;
+      const sweep = ((b.pattern % 7) - 3) * 0.16;
+      for (let i = -5; i <= 5; i++) {
+        const a = Math.PI / 2 + sweep + i * 0.13;
+        eBullet(b.x, b.y + 16, Math.cos(a) * 245, Math.sin(a) * 245, 4.5);
       }
-      const sweep = ((b.pattern % 5) - 2) * 0.18;
-      for (let i = -4; i <= 4; i++) {
-        const a = Math.PI / 2 + sweep + i * 0.14;
-        eBullet(b.x, b.y + 10, Math.cos(a) * 250, Math.sin(a) * 250, 4.4);
+      for (const ox of [-118, 118]) {
+        const a = Math.PI / 2 + sweep * 0.6;
+        eBullet(b.x + ox, b.y + 8, Math.cos(a) * 220, Math.sin(a) * 220, 4.6);
       }
       return;
     }
@@ -1275,13 +1315,13 @@ export function createGame(audio) {
       state.world += dt * 38;
       updateFX(dt);
       if (state.player) state.player.bank = Math.sin(state.anim * 0.9) * 0.45;
-      if (input.start) start();
+      if (input.start) start(state.selectedStage || 1);
       return;
     }
 
     if (state.phase === "clear" || state.phase === "over") {
       updateFX(dt);
-      if (input.start) start();
+      if (input.start) start(1);
       return;
     }
 
@@ -1315,10 +1355,15 @@ export function createGame(audio) {
     state.world += dt * 86;
     if ((state.stage || 1) === 3) {
       state.lightning = Math.max(0, (state.lightning || 0) - dt);
+      state.lightningCue = Math.max(0, (state.lightningCue || 0) - dt);
       state.stormT = (state.stormT || 1.2) - dt;
+      if (state.stormT <= 0.32 && state.lightningCue <= 0 && state.lightning <= 0) {
+        state.lightningCue = 0.32;
+      }
       if (state.stormT <= 0) {
-        state.stormT = 2.2 + Math.random() * 2.2;
-        state.lightning = 0.15;
+        state.stormT = 2.4 + Math.random() * 2.4;
+        state.lightning = 0.11;
+        state.lightningCue = 0;
       }
     }
 
@@ -1379,7 +1424,23 @@ export function createGame(audio) {
     for (const e of state.enemies) {
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       e.phase += dt;
-      if (e.pattern === "dive") {
+      if (e.pattern === "swoop") {
+        if (e.swoop === 0) {
+          e.y += 150 * dt;
+          e.x += (e.fromLeft ? 40 : -40) * dt;
+          if (e.y > 70) e.swoop = 1;
+        } else {
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+          if (!e.burst && e.y > 140) {
+            e.burst = true;
+            const ang = Math.atan2(p.y - e.y, p.x - e.x);
+            for (const s of [-0.12, 0, 0.12]) {
+              eBullet(e.x, e.y + 10, Math.cos(ang + s) * 250, Math.sin(ang + s) * 250, 4.2);
+            }
+          }
+        }
+      } else if (e.pattern === "dive") {
         if (e.dive === 0) {
           e.y += 100 * dt;
           if (e.y > 80) {
@@ -1410,6 +1471,15 @@ export function createGame(audio) {
         e.y += e.vy * dt;
         const want = Math.atan2(p.y - e.y, p.x - e.x);
         e.turret += angDiff(want, e.turret) * Math.min(1, dt * 0.9);
+        if (e.guns) {
+          for (const g of e.guns) {
+            if (!g.alive) continue;
+            const gx = e.x + g.ox;
+            const gy = e.y + g.oy;
+            const gWant = Math.atan2(p.y - gy, p.x - gx);
+            g.aim += angDiff(gWant, g.aim) * Math.min(1, dt * 1.4);
+          }
+        }
       } else {
         e.y += e.vy * dt;
         e.x = e.baseX + Math.sin(e.phase * e.freq) * e.amp;
@@ -1417,14 +1487,17 @@ export function createGame(audio) {
       e.fireT -= dt;
       if (e.fireT <= 0 && e.y > -10 && e.y < H - 30) {
         e.fireT = e.fireEvery;
-        if (e.kind === "cruiser") {
-          if (e.turretAlive) {
-            const a = Math.atan2(p.y - e.y, p.x - e.x);
-            for (const s of [-0.2, 0, 0.2]) {
-              eBullet(e.x, e.y - 4, Math.cos(a + s) * 200, Math.sin(a + s) * 200, 4.6);
+        if (e.kind === "ace") {
+          /* aimed burst is fired from the swoop, not the generic timer */
+        } else if (e.kind === "cruiser") {
+          for (const g of e.guns || []) {
+            if (!g.alive) continue;
+            const gx = e.x + g.ox;
+            const gy = e.y + g.oy;
+            for (const s of [-0.22, 0, 0.22]) {
+              eBullet(gx, gy + 6, Math.cos(g.aim + s) * 205, Math.sin(g.aim + s) * 205, 4.6);
             }
           }
-          eBullet(e.x, e.y + 18, (p.x - e.x) * 0.15, 150, 7);
         } else if (e.kind === "destroyer") {
           if (e.turretAlive) {
             const a = Math.atan2(p.y - (e.y - 8), p.x - e.x);
@@ -1466,7 +1539,7 @@ export function createGame(audio) {
         if (e.dead) continue;
         if (b.hits && b.hits.has(e.id)) continue;
         const reach = swept(e.x, e.y, b.px, b.py, b.x, b.y);
-        if ((e.kind === "destroyer" || e.kind === "cruiser") && e.turretAlive && swept(e.x, e.y - 12, b.px, b.py, b.x, b.y) < 16 + b.r) {
+        if (e.kind === "destroyer" && e.turretAlive && swept(e.x, e.y - 12, b.px, b.py, b.x, b.y) < 16 + b.r) {
           if (b.hits) b.hits.add(e.id);
           e.turretHp -= b.dmg;
           e.hitFlash = 0.1;
@@ -1480,6 +1553,33 @@ export function createGame(audio) {
             break;
           }
           continue;
+        }
+        if (e.kind === "cruiser" && e.guns) {
+          let hitGun = false;
+          for (let gi = 0; gi < e.guns.length; gi++) {
+            const g = e.guns[gi];
+            if (!g.alive) continue;
+            if (swept(e.x + g.ox, e.y + g.oy, b.px, b.py, b.x, b.y) < 14 + b.r) {
+              if (b.hits) b.hits.add(`${e.id}-g${gi}`);
+              g.hp -= b.dmg;
+              e.hitFlash = 0.1;
+              if (g.hp <= 0) {
+                g.alive = false;
+                g.hp = 0;
+                boom(e.x + g.ox, e.y + g.oy, 12, false);
+                popup(e.x + g.ox, e.y + g.oy - 18, "GUN", "#ffd0b0");
+              }
+              hitGun = true;
+              break;
+            }
+          }
+          if (hitGun) {
+            if (!b.pierce) {
+              b.dead = true;
+              break;
+            }
+            continue;
+          }
         }
         if (reach < e.r + b.r) {
           if (b.hits) b.hits.add(e.id);
@@ -1550,7 +1650,15 @@ export function createGame(audio) {
     }
     if (state.boss && state.boss.state === "fight") {
       const b = state.boss;
-      const spots = b.screen
+      const spots = b.kind === "zephyr"
+        ? [
+            [b.x - 118, b.y, 34],
+            [b.x - 36, b.y + 12, 28],
+            [b.x + 36, b.y + 12, 28],
+            [b.x + 118, b.y, 34],
+            [b.x, b.y + 6, 42],
+          ]
+        : b.screen
         ? [
             [b.x - 110, b.y, 36],
             [b.x, b.y + 8, 40],
@@ -1699,17 +1807,28 @@ export function createGame(audio) {
       state.player.invuln = 1.5;
       state.player.looping = 0;
     }
-    const intro = n === 3 ? "STAGE 3  ·  NIGHT STORM" : n === 2 ? "STAGE 2  ·  SUNSET HARBOR" : "STAGE 1  ·  SOLARA SEA";
+    const intro = `STAGE ${n}  ·  ${STAGE_NAMES[n] || STAGE_NAMES[1]}`;
     banner(intro, 2.2);
     audio.fanfare();
   }
 
-  function start() {
+  function start(stage = 1) {
+    const pick = clamp(Number(stage) || 1, 1, 3);
+    state.selectedStage = pick;
     reset();
+    state.selectedStage = pick;
     state.phase = "play";
     state.player.invuln = 1.35;
-    banner("STAGE 1  ·  SOLARA SEA", 2.2);
-    audio.fanfare();
+    if (pick > 1) enterStage(pick);
+    else {
+      banner(`STAGE 1  ·  ${STAGE_NAMES[1]}`, 2.2);
+      audio.fanfare();
+    }
+  }
+
+  function selectStage(n) {
+    state.selectedStage = clamp(Number(n) || 1, 1, 3);
+    return state.selectedStage;
   }
 
   function advance(seconds) {
@@ -1737,7 +1856,7 @@ export function createGame(audio) {
   }
 
   function playAgain() {
-    start();
+    start(1);
   }
 
   function snapshot() {
@@ -1751,7 +1870,14 @@ export function createGame(audio) {
       lives: state.lives,
       multiplier: state.multiplier,
       medalChain: state.medalChain,
+      maxMultiplier: state.maxMultiplier,
+      maxCombo: state.maxCombo,
       stage: state.stage || 1,
+      selectedStage: state.selectedStage || 1,
+      stageCleared: state.stageCleared || 0,
+      clearBonus: state.clearBonus || 0,
+      lightning: state.lightning || 0,
+      lightningCue: state.lightningCue || 0,
       loopGauge: state.loop,
       weapon: state.weapon || 1,
       version: VERSION,
@@ -1776,7 +1902,11 @@ export function createGame(audio) {
             coreHp: state.boss.coreHp,
             coreMax: state.boss.coreMax,
             name: state.boss.name || "IRON ALBATROSS",
+            kind: state.boss.kind || null,
             state: state.boss.state,
+            phase: state.boss.phase || 1,
+            segments: state.boss.segments || 0,
+            telegraph: state.boss.telegraph || 0,
             turrets: state.boss.turrets.map((t) => ({ name: t.name, alive: t.alive, hp: t.hp })),
           }
         : null,
@@ -1788,5 +1918,5 @@ export function createGame(audio) {
   reset();
   state.phase = "title";
 
-  return { state, update, start, playAgain, snapshot, strikeBoss, advance };
+  return { state, update, start, playAgain, snapshot, strikeBoss, advance, selectStage };
 }

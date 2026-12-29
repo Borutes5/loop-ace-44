@@ -242,14 +242,61 @@ button:focus-visible {
   border-color: #fff1c2;
 }
 
+#stage-select {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 62%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+#stage-select[hidden] {
+  display: none;
+}
+
+#stage-select p {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: #ffe7a8;
+  text-shadow: 0 1px 2px #000;
+}
+
+.stage-pills {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.stage-pills button {
+  min-width: 88px;
+  min-height: 48px;
+  height: 48px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.stage-pills button[aria-pressed="true"] {
+  background: #f0d060;
+  color: #1a1202;
+  border-color: #fff1c2;
+}
+
 #btn-again {
   position: absolute;
   left: 50%;
-  top: 56%;
+  top: 58%;
   transform: translate(-50%, -50%);
   z-index: 5;
   min-width: 260px;
   height: 64px;
+  min-height: 48px;
   padding: 0 22px;
   font-size: 26px;
   background: #f0d060;
@@ -277,6 +324,10 @@ button:focus-visible {
   display: none;
 }
 
+#stage[data-phase="play"] #stage-select,
+#stage[data-phase="bridge"] #stage-select,
+#stage[data-phase="clear"] #stage-select,
+#stage[data-phase="over"] #stage-select,
 #stage[data-phase="title"] #btn-loop,
 #stage[data-phase="title"] #btn-auto,
 #stage[data-phase="title"] #btn-pause,
