@@ -75,8 +75,17 @@ test.describe("iPhone 14 Pro Max 430x932 DPR 3", () => {
 
     await page.goto("/");
     await page.waitForFunction(() => window.__ACE && window.__ACE.snapshot().phase === "title");
-    expect(await page.evaluate(() => window.__ACE.snapshot().version)).toBe("v0.8");
+    expect(await page.evaluate(() => window.__ACE.snapshot().version)).toBe("v0.9");
     await expect(page.locator("#btn-loop")).toBeHidden();
+    await expect(page.locator("#stage-select")).toBeVisible();
+    for (const n of [1, 2, 3]) {
+      const pill = page.locator(`#stage-select button[data-stage="${n}"]`);
+      await expect(pill).toBeVisible();
+      const box = await pill.boundingBox();
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.screenshot({ path: "/opt/cursor/artifacts/loop-ace-v09-iphone-title.png" });
     const dpr = await page.evaluate(() => ({
       ratio: window.devicePixelRatio,
       width: document.getElementById("game").width,
@@ -85,6 +94,12 @@ test.describe("iPhone 14 Pro Max 430x932 DPR 3", () => {
     expect(dpr.ratio).toBe(3);
     expect(dpr.width).toBe(1080);
     expect(dpr.height).toBe(1920);
+    const overflow = await page.evaluate(() => ({
+      doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      body: document.body.scrollWidth - document.body.clientWidth,
+    }));
+    expect(overflow.doc).toBeLessThanOrEqual(0);
+    expect(overflow.body).toBeLessThanOrEqual(0);
 
     const canvasBox = await page.locator("#game").boundingBox();
     await page.touchscreen.tap(canvasBox.x + canvasBox.width * 0.5, canvasBox.y + canvasBox.height * 0.55);
@@ -292,8 +307,10 @@ test.describe("iPhone 14 Pro Max 430x932 DPR 3", () => {
     await context.setOffline(true);
     await page.reload();
     await page.waitForFunction(() => window.__ACE && window.__ACE.snapshot().phase === "title");
-    expect(await page.evaluate(() => window.__ACE.snapshot().version)).toBe("v0.8");
+    expect(await page.evaluate(() => window.__ACE.snapshot().version)).toBe("v0.9");
     await expect(page.locator("#game")).toBeVisible();
+    const title = await page.evaluate(() => document.title);
+    expect(title).toBe("Loop Ace '44");
     await context.setOffline(false);
   });
 });
@@ -314,6 +331,88 @@ test.describe("iPad Air 820x1180", () => {
     expect(canvas.height).toBeGreaterThan(1000);
     const dpr = await page.evaluate(() => document.getElementById("game").width);
     expect(dpr).toBe(1080);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect(errors, errors.join("\n")).toEqual([]);
+    await page.screenshot({ path: "/opt/cursor/artifacts/loop-ace-v09-ipad-play.png" });
+  });
+});
+
+test.describe("Stage 3 Stormfront on iPhone", () => {
+  test.use({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 3, hasTouch: true });
+
+  test("Stage Select jumps to Stage 3, boss HP bar, and Victory overlay", async ({ page }) => {
+    test.setTimeout(60000);
+    const errors = [];
+    page.on("pageerror", (err) => errors.push(String(err)));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+
+    await page.goto("/");
+    await page.waitForFunction(() => window.__ACE && window.__ACE.snapshot().phase === "title");
+    await page.locator('#stage-select button[data-stage="3"]').tap();
+    await page.waitForFunction(() => {
+      const s = window.__ACE.snapshot();
+      return s.phase === "play" && s.stage === 3;
+    });
+    await expect(page.locator("#stage-select")).toBeHidden();
+    await expect(page.locator("#btn-loop")).toBeVisible();
+    await assertHudLayout(page);
+
+    const relative = await page.evaluate(async () => {
+      const canvas = document.getElementById("game");
+      const rect = canvas.getBoundingClientRect();
+      const before = window.__ACE.snapshot().player;
+      const tapX = rect.left + rect.width * 0.18;
+      const tapY = rect.top + rect.height * 0.28;
+      const point = (type, x, y) => {
+        canvas.dispatchEvent(new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 11,
+          pointerType: "touch",
+          clientX: x,
+          clientY: y,
+          isPrimary: true,
+          button: 0,
+          buttons: type === "pointerup" ? 0 : 1,
+        }));
+      };
+      point("pointerdown", tapX, tapY);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const tapped = window.__ACE.snapshot().player;
+      point("pointerup", tapX, tapY);
+      return { dx: tapped.x - before.x, dy: tapped.y - before.y };
+    });
+    expect(Math.abs(relative.dx)).toBeLessThan(1.5);
+    expect(Math.abs(relative.dy)).toBeLessThan(1.5);
+
+    await page.evaluate(() => window.__ACE.advance(11));
+    const fleet = await page.evaluate(() => window.__ACE.snapshot());
+    expect(fleet.enemies.some((e) => e.kind === "cruiser" || e.kind === "ace" || e.kind === "armor")).toBeTruthy();
+    await page.screenshot({ path: "/opt/cursor/artifacts/loop-ace-v09-iphone-stage3-play.png" });
+
+    await page.evaluate(() => window.__ACE.advance(33));
+    await page.waitForFunction(() => {
+      const s = window.__ACE.snapshot();
+      return s.boss && s.boss.name === "IRON ZEPHYR" && (s.boss.state === "fight" || s.boss.state === "enter");
+    });
+    const boss = await page.evaluate(() => window.__ACE.snapshot());
+    expect(boss.boss.segments).toBe(6);
+    expect(boss.boss.turrets).toHaveLength(4);
+    await page.screenshot({ path: "/opt/cursor/artifacts/loop-ace-v09-iphone-stage3-boss.png" });
+
+    await page.evaluate(() => window.__ACE.strikeBoss(9000));
+    await page.waitForFunction(() => window.__ACE.snapshot().phase === "clear", null, { timeout: 8000 });
+    const clear = await page.evaluate(() => window.__ACE.snapshot());
+    expect(clear.stageCleared).toBe(3);
+    expect(clear.high).toBeGreaterThanOrEqual(clear.score);
+    await expect(page.locator("#btn-again")).toBeVisible();
+    await expect(page.locator("#btn-again")).toHaveText("PLAY AGAIN");
+    const again = await page.locator("#btn-again").boundingBox();
+    expect(again.height).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: "/opt/cursor/artifacts/loop-ace-v09-iphone-victory.png" });
     expect(errors, errors.join("\n")).toEqual([]);
   });
 });

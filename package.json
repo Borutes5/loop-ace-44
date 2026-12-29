@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8742 --bind 127.0.0.1",
-    "test": "playwright test"
+    "check": "node --check js/config.js && node --check js/stage.js && node --check js/game.js && node --check js/draw.js && node --check js/input.js && node --check js/audio.js && node --check js/main.js && node --check sw.js",
+    "test:unit": "node --test tests/domain.test.mjs",
+    "test": "npm run check && npm run test:unit && playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.1"

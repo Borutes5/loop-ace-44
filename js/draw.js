@@ -680,9 +680,10 @@ function drawOcean(ctx, state) {
     oceanStage = stage;
     oceanGrad = ctx.createLinearGradient(0, 0, 0, H);
     if (stage === 3) {
-      oceanGrad.addColorStop(0, "#070814");
-      oceanGrad.addColorStop(0.45, "#101628");
-      oceanGrad.addColorStop(1, "#070c16");
+      oceanGrad.addColorStop(0, "#12081c");
+      oceanGrad.addColorStop(0.38, "#1a1430");
+      oceanGrad.addColorStop(0.72, "#0c1424");
+      oceanGrad.addColorStop(1, "#070b14");
     } else if (stage === 2) {
       oceanGrad.addColorStop(0, "#2a1848");
       oceanGrad.addColorStop(0.42, "#3a2460");
@@ -699,7 +700,7 @@ function drawOcean(ctx, state) {
   const t = state.world;
   const gx = ((W * 0.78 - t * 0.05) % (W + 500) + (W + 500)) % (W + 500) - 200;
   const sun = ctx.createRadialGradient(gx, stage === 2 ? 120 : 70, 8, gx, stage === 2 ? 180 : 110, 240);
-  sun.addColorStop(0, stage === 2 ? "rgba(255, 168, 70, 0.34)" : "rgba(210, 180, 130, 0.12)");
+  sun.addColorStop(0, stage === 3 ? "rgba(170, 190, 255, 0.16)" : stage === 2 ? "rgba(255, 168, 70, 0.34)" : "rgba(210, 180, 130, 0.12)");
   sun.addColorStop(1, "rgba(255, 168, 70, 0)");
   ctx.fillStyle = sun;
   ctx.fillRect(gx - 240, 0, 480, 340);
@@ -786,7 +787,8 @@ function drawClouds(ctx, state) {
     sy = ((sy % span) + span) % span;
     if (sy > H + 160) sy -= span;
     if (sy < -160 || sy > H + 160) continue;
-    ctx.fillStyle = (state.stage || 1) === 2 ? "rgba(255, 206, 140, 0.1)" : "rgba(186, 198, 204, 0.07)";
+    const stage = state.stage || 1;
+    ctx.fillStyle = stage === 3 ? "rgba(168, 186, 220, 0.16)" : stage === 2 ? "rgba(255, 206, 140, 0.1)" : "rgba(186, 198, 204, 0.07)";
     for (const puff of c.puffs) {
       ctx.beginPath();
       ctx.ellipse(c.y + puff[0] * c.s, sy + puff[1] * c.s, puff[2] * c.s, puff[2] * c.s * 0.62, 0, 0, Math.PI * 2);
@@ -933,71 +935,164 @@ function drawDreadnought(ctx, boss, anim) {
   }
 }
 
-function drawLeviathan(ctx, boss, anim) {
-  const ratio = boss.coreHp / boss.coreMax;
-  ctx.save();
-  ctx.translate(boss.x, boss.y);
+function drawAce(ctx, flash) {
   ctx.fillStyle = "rgba(0,0,0,0.5)";
   ctx.beginPath();
-  ctx.ellipse(0, 36, 160, 18, 0, 0, Math.PI * 2);
+  ctx.ellipse(2, 14, 16, 5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(-40, -78);
-  ctx.lineTo(40, -78);
-  ctx.lineTo(70, -20);
-  ctx.lineTo(190, 6);
-  ctx.lineTo(150, 34);
-  ctx.lineTo(-150, 34);
-  ctx.lineTo(-190, 6);
-  ctx.lineTo(-70, -20);
+  ctx.moveTo(-4, 0);
+  ctx.lineTo(10, -18);
+  ctx.lineTo(16, -12);
+  ctx.lineTo(6, 0);
+  ctx.lineTo(16, 12);
+  ctx.lineTo(10, 18);
   ctx.closePath();
-  ctx.fillStyle = boss.coreFlash > 0 ? "#f4f7ff" : "#243044";
+  ctx.fillStyle = flash ? "#ffffff" : "#7ad7ff";
+  ctx.fill();
+  rim(ctx, flash, "#f4feff");
+  roundRect(ctx, -18, -3.4, 34, 6.8, 2.4);
+  ctx.fillStyle = flash ? "#ffffff" : "#d7f4ff";
+  ctx.fill();
+  rim(ctx, flash, "#ffffff");
+  ctx.fillStyle = flash ? "#ffffff" : "#123044";
+  ctx.beginPath();
+  ctx.moveTo(12, 0);
+  ctx.lineTo(24, -5);
+  ctx.lineTo(24, 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#041018";
+  ctx.beginPath();
+  ctx.ellipse(-2, 0, 3.2, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#f4feff";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+}
+
+function drawCruiser(ctx, e, flash) {
+  ctx.fillStyle = "rgba(0,0,0,0.5)";
+  ctx.beginPath();
+  ctx.ellipse(0, 20, 42, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-52, 0);
+  ctx.lineTo(-32, -18);
+  ctx.lineTo(40, -14);
+  ctx.lineTo(54, 0);
+  ctx.lineTo(40, 14);
+  ctx.lineTo(-32, 18);
+  ctx.closePath();
+  ctx.fillStyle = flash ? "#ffffff" : "#5a6a88";
+  ctx.fill();
+  rim(ctx, flash, "#e7f2ff");
+  ctx.fillStyle = flash ? "#ffffff" : "#c5d4ea";
+  ctx.fillRect(-10, -6, 28, 12);
+  ctx.fillStyle = flash ? "#ffffff" : "#1a2434";
+  ctx.fillRect(-46, -4, 16, 8);
+  for (const g of e.guns || []) {
+    ctx.save();
+    ctx.translate(g.ox, g.oy);
+    if (!g.alive) {
+      ctx.strokeStyle = "#ffb0a4";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-6, -6);
+      ctx.lineTo(6, 6);
+      ctx.moveTo(6, -6);
+      ctx.lineTo(-6, 6);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "#070b10";
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = flash ? "#ffffff" : "#ffe7b0";
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.rotate((g.aim || Math.PI / 2) + Math.PI / 2);
+      ctx.fillStyle = "#071014";
+      ctx.fillRect(0, -2.2, 16, 4.4);
+      ctx.fillStyle = "#fff6d8";
+      ctx.fillRect(1, -1.3, 14, 2.6);
+    }
+    ctx.restore();
+  }
+}
+
+function drawZephyr(ctx, boss, anim) {
+  const ratio = boss.coreHp / boss.coreMax;
+  const phase2 = (boss.phase || 1) >= 2;
+  ctx.save();
+  ctx.translate(boss.x, boss.y);
+  ctx.fillStyle = "rgba(0,0,0,0.52)";
+  ctx.beginPath();
+  ctx.ellipse(0, 38, 168, 18, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-48, -70);
+  ctx.lineTo(48, -70);
+  ctx.lineTo(78, -18);
+  ctx.lineTo(188, 4);
+  ctx.lineTo(154, 36);
+  ctx.lineTo(-154, 36);
+  ctx.lineTo(-188, 4);
+  ctx.lineTo(-78, -18);
+  ctx.closePath();
+  ctx.fillStyle = boss.coreFlash > 0 ? "#f4f7ff" : phase2 ? "#3a2a48" : "#2a3450";
   ctx.fill();
   ctx.lineJoin = "round";
   ctx.strokeStyle = "#070b12";
   ctx.lineWidth = 4;
   ctx.stroke();
-  ctx.strokeStyle = "#d5e6f6";
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = "#e7f2ff";
+  ctx.lineWidth = 1.7;
   ctx.stroke();
   ctx.fillStyle = "#121820";
-  ctx.fillRect(-28, -70, 56, 78);
-  ctx.fillStyle = "#9ec4d6";
-  ctx.fillRect(-16, -62, 32, 10);
-  ctx.strokeStyle = "rgba(200, 220, 235, 0.4)";
-  ctx.lineWidth = 1;
+  ctx.fillRect(-34, -62, 68, 72);
+  ctx.fillStyle = phase2 ? "#ffb15a" : "#9ee7ff";
+  ctx.fillRect(-18, -54, 36, 10);
+  ctx.strokeStyle = "rgba(220, 236, 255, 0.45)";
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.moveTo(-160, 8);
-  ctx.lineTo(160, 8);
-  ctx.moveTo(-120, 20);
-  ctx.lineTo(120, 20);
+  ctx.moveTo(-160, 10);
+  ctx.lineTo(160, 10);
+  ctx.moveTo(-120, 22);
+  ctx.lineTo(120, 22);
   ctx.stroke();
-  ctx.fillStyle = "#0c1218";
-  for (let i = 0; i < 9; i++) ctx.fillRect(-150 + i * 34, 12, 8, 3);
   const pulse = 0.5 + Math.sin(anim * 16) * 0.4;
-  ctx.fillStyle = `rgba(120, 210, 255, ${0.45 + pulse * 0.4})`;
-  ctx.beginPath();
-  ctx.ellipse(-150, 16, 16, 6, 0, 0, Math.PI * 2);
-  ctx.ellipse(150, 16, 16, 6, 0, 0, Math.PI * 2);
-  ctx.ellipse(0, -78, 10, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
+  for (const ox of [-36, 36]) {
+    ctx.fillStyle = `rgba(${phase2 ? "255, 170, 70" : "120, 220, 255"}, ${0.5 + pulse * 0.4})`;
+    ctx.beginPath();
+    ctx.arc(ox, 12, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
   if (ratio < 0.5) {
-    ctx.strokeStyle = ratio < 0.25 ? "#ffb15a" : "#6a4028";
+    ctx.strokeStyle = ratio < 0.25 ? "#ffb15a" : "#8a5a38";
     ctx.lineWidth = ratio < 0.25 ? 2 : 1.4;
     ctx.beginPath();
-    ctx.moveTo(-90, -10);
-    ctx.lineTo(-20, 16);
-    ctx.moveTo(30, -16);
-    ctx.lineTo(90, 12);
-    ctx.moveTo(-10, -60);
-    ctx.lineTo(16, -20);
+    ctx.moveTo(-90, -8);
+    ctx.lineTo(-20, 18);
+    ctx.moveTo(30, -14);
+    ctx.lineTo(96, 14);
     ctx.stroke();
   }
   if (boss.telegraph > 0) {
-    const u = 1 - Math.min(1, boss.telegraph / 0.62);
-    ctx.strokeStyle = `rgba(160, 220, 255, ${0.3 + u * 0.65})`;
+    const u = 1 - Math.min(1, boss.telegraph / 0.72);
+    ctx.strokeStyle = phase2
+      ? `rgba(255, 190, 90, ${0.35 + u * 0.6})`
+      : `rgba(170, 230, 255, ${0.35 + u * 0.6})`;
     ctx.lineWidth = 3;
-    ctx.strokeRect(-188, -82, 376, 120);
+    ctx.strokeRect(-186, -74, 372, 116);
+    ctx.beginPath();
+    ctx.arc(-36, 12, 16 + u * 10, 0, Math.PI * 2);
+    ctx.arc(36, 12, 16 + u * 10, 0, Math.PI * 2);
+    ctx.stroke();
   }
   ctx.restore();
   for (const t of boss.turrets) {
@@ -1007,7 +1102,7 @@ function drawLeviathan(ctx, boss, anim) {
     ctx.beginPath();
     ctx.arc(0, 0, t.r * 0.85, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = t.alive ? (boss.telegraph > 0 ? "#d7f4ff" : "#b7c9d6") : "#1a2228";
+    ctx.fillStyle = t.alive ? (boss.telegraph > 0 ? "#fff1c4" : "#d5e6f4") : "#1a2228";
     ctx.beginPath();
     ctx.arc(0, 0, t.r * 0.62, 0, Math.PI * 2);
     ctx.fill();
@@ -1016,17 +1111,47 @@ function drawLeviathan(ctx, boss, anim) {
     ctx.stroke();
     if (t.alive) {
       ctx.rotate(t.aim - Math.PI / 2);
-      ctx.fillStyle = boss.telegraph > 0 ? "#9ee7ff" : "#e7f2f8";
+      ctx.fillStyle = boss.telegraph > 0 ? "#ffe08a" : "#f4fbff";
       ctx.fillRect(2, -2.4, 20, 4.8);
     }
     ctx.restore();
   }
 }
 
+function drawStormClouds(ctx, state) {
+  const span = state.scenery.span;
+  const far = state.world * 0.1;
+  const near = state.world * 0.22;
+  for (const layer of [
+    { parallax: far, fill: "rgba(78, 92, 132, 0.62)", scale: 1.15, rim: "rgba(214, 230, 255, 0.82)" },
+    { parallax: near, fill: "rgba(108, 124, 168, 0.7)", scale: 0.92, rim: "rgba(244, 250, 255, 0.92)" },
+  ]) {
+    for (const c of state.scenery.clouds) {
+      let sy = c.x - layer.parallax;
+      sy = ((sy % span) + span) % span;
+      if (sy > H + 180) sy -= span;
+      if (sy < -180 || sy > H + 180) continue;
+      for (const puff of c.puffs) {
+        const x = c.y + puff[0] * c.s * layer.scale;
+        const y = sy + puff[1] * c.s * layer.scale;
+        const rx = puff[2] * c.s * layer.scale * 1.15;
+        const ry = puff[2] * c.s * layer.scale * 0.7;
+        ctx.fillStyle = layer.fill;
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = layer.rim;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+    }
+  }
+}
+
 function drawStorm(ctx, state) {
   const scroll = state.world * 0.9;
-  ctx.strokeStyle = "rgba(180, 200, 220, 0.16)";
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(190, 214, 240, 0.22)";
+  ctx.lineWidth = 1.15;
   for (let i = 0; i < 42; i++) {
     const x = (i * 37 + scroll * 0.2) % (W + 30) - 10;
     const y = (i * 53 + scroll) % (H + 40) - 20;
@@ -1035,26 +1160,24 @@ function drawStorm(ctx, state) {
     ctx.lineTo(x - 7, y + 18);
     ctx.stroke();
   }
-  const sweep = state.anim * 0.35;
-  ctx.save();
-  ctx.globalAlpha = 0.07;
-  ctx.fillStyle = "#d7ecff";
-  ctx.beginPath();
-  ctx.moveTo(80, -10);
-  ctx.lineTo(40 + Math.sin(sweep) * 180, H);
-  ctx.lineTo(160 + Math.sin(sweep) * 180, H);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(W - 90, -10);
-  ctx.lineTo(W - 200 + Math.cos(sweep) * 160, H);
-  ctx.lineTo(W - 70 + Math.cos(sweep) * 160, H);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-  if (state.lightning > 0) {
-    ctx.fillStyle = `rgba(210, 226, 255, ${state.lightning * 1.6})`;
-    ctx.fillRect(0, 0, W, H);
+  const cue = state.lightningCue || 0;
+  const flash = state.lightning || 0;
+  if (cue > 0 || flash > 0) {
+    const boltX = 90 + ((Math.floor(state.world / 40) * 73) % 340);
+    ctx.save();
+    ctx.strokeStyle = cue > 0 ? "rgba(210, 230, 255, 0.55)" : "rgba(236, 246, 255, 0.85)";
+    ctx.lineWidth = cue > 0 ? 1.6 : 2.4;
+    ctx.beginPath();
+    ctx.moveTo(boltX, 8);
+    ctx.lineTo(boltX - 18, 70);
+    ctx.lineTo(boltX + 10, 78);
+    ctx.lineTo(boltX - 22, 150);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (flash > 0) {
+    ctx.fillStyle = `rgba(186, 210, 255, ${Math.min(0.12, flash * 0.9)})`;
+    ctx.fillRect(0, 0, W, 120);
   }
 }
 
@@ -1081,6 +1204,10 @@ function drawBars(ctx, state) {
     ctx.strokeRect(x + 46, y - 1, 124, 16);
   }
   label(ctx, weapon, x + 178, y, 12, weaponFill);
+}
+
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 function bar(ctx, x, y, w, h, t, color) {
@@ -1117,7 +1244,7 @@ function drawHUD(ctx, state) {
   label(ctx, "LIVES", 200, top + 28, 11, "#9fd0e2");
   drawLives(ctx, state.lives, 258, top + 40);
   label(ctx, VERSION, 16, touchHud() ? H - 148 : H - 128, 11, "#7f9eac");
-  label(ctx, `STAGE ${state.stage || 1}`, 330, top + 6, 12, (state.stage || 1) === 2 ? "#ffd7a8" : "#9fd0e2");
+  label(ctx, `STAGE ${state.stage || 1}`, 330, top + 6, 12, (state.stage || 1) === 3 ? "#c9d8ff" : (state.stage || 1) === 2 ? "#ffd7a8" : "#9fd0e2");
   drawBars(ctx, state);
 
   if (state.boss && state.boss.state !== "dead") {
@@ -1125,11 +1252,35 @@ function drawHUD(ctx, state) {
     const bw = W - 36;
     const bx = 18;
     label(ctx, b.name || "IRON ALBATROSS", W / 2, top + 54, 12, "#ffd0b0", "center");
-    bar(ctx, bx, top + 72, bw - 28, 12, b.coreHp / b.coreMax, b.turrets.every((t) => !t.alive) ? "#ff9a3a" : "#ff5a4a");
+    const segs = b.segments || 0;
+    if (segs > 1) {
+      const gap = 3;
+      const sw = (bw - 28 - gap * (segs - 1)) / segs;
+      const filled = (b.coreHp / b.coreMax) * segs;
+      for (let i = 0; i < segs; i++) {
+        const x = bx + i * (sw + gap);
+        ctx.fillStyle = "rgba(0,0,0,0.55)";
+        ctx.fillRect(x - 1, top + 71, sw + 2, 14);
+        ctx.fillStyle = "#102028";
+        ctx.fillRect(x, top + 72, sw, 12);
+        const amt = clamp01(filled - i);
+        if (amt > 0) {
+          ctx.fillStyle = b.phase >= 2 ? "#ff9a3a" : "#ff5a4a";
+          ctx.fillRect(x, top + 72, sw * amt, 12);
+        }
+        ctx.strokeStyle = "rgba(255,255,255,0.4)";
+        ctx.strokeRect(x + 0.5, top + 72.5, sw - 1, 11);
+      }
+    } else {
+      bar(ctx, bx, top + 72, bw - 28, 12, b.coreHp / b.coreMax, b.turrets.every((t) => !t.alive) ? "#ff9a3a" : "#ff5a4a");
+    }
     b.turrets.forEach((t, i) => {
       ctx.fillStyle = t.alive ? "#ffe08a" : "#3a2a28";
       ctx.fillRect(bx + bw - 22, top + 72 + i * 5, 10, 3);
     });
+    if (b.kind === "zephyr") {
+      label(ctx, b.phase >= 2 ? "PHASE 2" : "PHASE 1", W - 18, top + 54, 11, "#9ee7ff", "right");
+    }
   }
 }
 
@@ -1149,7 +1300,7 @@ function drawWarning(ctx, state) {
     ctx.lineWidth = 8;
     ctx.strokeRect(6, 6, W - 12, H - 12);
     label(ctx, "WARNING!", W / 2, H / 2 - 36, 52, "#ff3b32", "center");
-    const warn = (state.stage || 1) === 3 ? "STORM LEVIATHAN" : (state.stage || 1) === 2 ? "CRIMSON DREADNOUGHT" : "HEAVY FLYING WING";
+    const warn = (state.stage || 1) === 3 ? "IRON ZEPHYR" : (state.stage || 1) === 2 ? "CRIMSON DREADNOUGHT" : "HEAVY FLYING WING";
     label(ctx, warn, W / 2, H / 2 + 28, 20, "#ffd0c8", "center");
   }
 }
@@ -1179,7 +1330,9 @@ function drawTitle(ctx, state) {
 
   label(ctx, "Loop Ace '44", W / 2, 96, 48, "#f6fbff", "center");
   label(ctx, "SOLARA SEA PATROL", W / 2, 158, 20, "#ffd56a", "center");
-  label(ctx, "STAGE 1", W / 2, 190, 22, "#9fd0e2", "center");
+  const pick = state.selectedStage || 1;
+  const stageName = pick === 3 ? "STORMFRONT SKIES" : pick === 2 ? "SUNSET HARBOR" : "SOLARA SEA";
+  label(ctx, `STAGE ${pick}  ·  ${stageName}`, W / 2, 190, 20, "#9fd0e2", "center");
   label(ctx, VERSION, W / 2, 220, 16, "#7f9eac", "center");
   label(ctx, "TAP TO START", W / 2, 258, 22, "#fff1c4", "center");
   const lines = [
@@ -1199,11 +1352,15 @@ function drawEnd(ctx, state) {
   ctx.fillStyle = "rgba(2, 8, 12, 0.68)";
   ctx.fillRect(0, 0, W, H);
   const clear = state.phase === "clear";
-  label(ctx, clear ? "MISSION COMPLETE" : "GAME OVER", W / 2, 240, 42, clear ? "#c8ffd8" : "#ffb0a4", "center");
-  label(ctx, clear ? "ALL STAGES CLEAR" : "THE SEA KEEPS ITS DEAD", W / 2, 300, 22, "#ffe7b0", "center");
-  label(ctx, `SCORE  ${String(state.score).padStart(8, "0")}`, W / 2, 360, 28, "#f4fbff", "center");
-  label(ctx, `HI     ${String(state.high).padStart(8, "0")}`, W / 2, 404, 22, "#9fd0e2", "center");
-  label(ctx, `MEDALS ${state.stats.medalsCollected}   MAX x${state.maxMultiplier}`, W / 2, 446, 18, "#ffd56a", "center");
+  label(ctx, clear ? "MISSION COMPLETE" : "GAME OVER", W / 2, 188, 40, clear ? "#c8ffd8" : "#ffb0a4", "center");
+  label(ctx, clear ? "VICTORY" : "THE SEA KEEPS ITS DEAD", W / 2, 240, 22, "#ffe7b0", "center");
+  label(ctx, `FINAL SCORE  ${String(state.score).padStart(8, "0")}`, W / 2, 292, 24, "#f4fbff", "center");
+  label(ctx, `BEST SCORE   ${String(state.high).padStart(8, "0")}`, W / 2, 332, 22, "#9fd0e2", "center");
+  label(ctx, `STAGE CLEARED  ${state.stageCleared || (clear ? 3 : state.stage || 1)}`, W / 2, 372, 20, "#c8ffd8", "center");
+  label(ctx, `MAX COMBO  x${state.maxMultiplier || 1}`, W / 2, 408, 20, "#ffd56a", "center");
+  if (clear && state.clearBonus) {
+    label(ctx, `STAGE BONUS  ${state.clearBonus}`, W / 2, 444, 16, "#ffe7a0", "center");
+  }
 }
 
 function drawBridge(ctx, state) {
@@ -1215,7 +1372,7 @@ function drawBridge(ctx, state) {
   label(ctx, `SCORE  ${String(state.score).padStart(8, "0")}`, W / 2, 332, 26, "#f4fbff", "center");
   label(ctx, `CHAIN x${state.multiplier}   LIVES ${state.lives}`, W / 2, 376, 20, "#ffd56a", "center");
   label(ctx, `WINGMEN ${state.wingmen.length}   S${state.weapon || 1}`, W / 2, 414, 20, "#9ee7ff", "center");
-  label(ctx, stage >= 2 ? "NIGHT STORM AHEAD" : "SUNSET HARBOR AHEAD", W / 2, 468, 18, "#ffd7a8", "center");
+  label(ctx, stage >= 2 ? "STORMFRONT SKIES AHEAD" : "SUNSET HARBOR AHEAD", W / 2, 468, 18, "#ffd7a8", "center");
 }
 
 function placePlane(ctx, e, draw) {
@@ -1237,6 +1394,7 @@ export function render(ctx, state) {
   drawOcean(ctx, state);
   if ((state.stage || 1) === 3) {
     drawStorm(ctx, state);
+    drawStormClouds(ctx, state);
     drawWaves(ctx, state, false);
     drawWaves(ctx, state, true);
   } else if ((state.stage || 1) === 2) {
@@ -1249,12 +1407,17 @@ export function render(ctx, state) {
     drawIslands(ctx, state, false);
     drawWaves(ctx, state, true);
   }
-  drawClouds(ctx, state);
+  if ((state.stage || 1) !== 3) drawClouds(ctx, state);
 
   if (state.phase !== "title") {
     for (const e of state.enemies) {
       if (e.kind !== "gunboat" && e.kind !== "destroyer" && e.kind !== "cruiser") continue;
-      if (e.kind === "destroyer" || e.kind === "cruiser") {
+      if (e.kind === "cruiser") {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        drawCruiser(ctx, e, e.hitFlash > 0);
+        ctx.restore();
+      } else if (e.kind === "destroyer") {
         placePlane(ctx, e, (flash) => drawDestroyer(ctx, e, flash));
       } else {
         placePlane(ctx, e, (flash) => drawGunboat(ctx, e.turret + Math.PI / 2, flash, state.anim));
@@ -1266,13 +1429,14 @@ export function render(ctx, state) {
       if (e.kind === "gunboat") continue;
       placePlane(ctx, e, (flash) => {
         if (e.kind === "bomber" || e.kind === "armor") drawBomber(ctx, state.anim * 30, flash);
+        else if (e.kind === "ace") drawAce(ctx, flash);
         else if (e.kind === "red") drawScout(ctx, state.anim * 34, PAL.red, flash);
-        else if (e.kind === "dive" || e.kind === "storm") drawScout(ctx, state.anim * 34, e.kind === "storm" ? PAL.bomber : PAL.red, flash || e.dive === 1);
+        else if (e.kind === "dive") drawScout(ctx, state.anim * 34, PAL.red, flash || e.dive === 1);
         else drawScout(ctx, state.anim * 34, PAL.scout, flash);
       });
     }
     if (state.boss && state.boss.state !== "dead") {
-      if (state.boss.kind === "leviathan") drawLeviathan(ctx, state.boss, state.anim);
+      if (state.boss.kind === "zephyr") drawZephyr(ctx, state.boss, state.anim);
       else if (state.boss.screen) drawDreadnought(ctx, state.boss, state.anim);
       else drawBoss(ctx, state.boss, state.anim);
     }
